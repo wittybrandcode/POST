@@ -47,7 +47,7 @@ if (bunCheck.status === 0) {
   console.log(`[stage-sidecar] Compiling standalone sidecar via Bun for ${triple}...`);
   const compile = spawnSync(
     'bun',
-    ['build', serverEntry, '--compile', '--outfile', outPath],
+    ['build', serverEntry, '--compile', '--external', 'vite', '--outfile', outPath],
     { stdio: 'inherit' },
   );
   if (compile.status !== 0) {

@@ -34,10 +34,14 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "npm"
+
+      - name: Setup Bun (matches repo bun.lock)
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
 
       - name: Install dependencies
-        run: npm ci --no-audit --no-fund
+        run: bun install --frozen-lockfile
 
       - name: Verify version parity across web, Tauri & Cargo
         run: |
@@ -65,9 +69,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "npm"
 
-      - name: Setup Bun (for standalone post-server sidecar compilation)
+      - name: Setup Bun (for bun.lock install & standalone sidecar compilation)
         uses: oven-sh/setup-bun@v2
         with:
           bun-version: latest
@@ -82,8 +85,8 @@ jobs:
         with:
           workspaces: ./src-tauri -> target
 
-      - name: Install npm dependencies
-        run: npm ci --no-audit --no-fund
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
 
       - name: Generate Tauri Windows icons (.ico & multi-size PNGs)
         run: npx --yes @tauri-apps/cli@2 icon public/pwa-512x512.png
