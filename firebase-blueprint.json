@@ -1,0 +1,459 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private authenticated user profile storing identity metadata for the owner's cloud archive.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Firebase Auth UID of the profile owner."
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 160,
+          "description": "User display name from Google Auth."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254,
+          "description": "Private verified email address (owner-only read)."
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Optional avatar URL from Google Auth."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["ownerId", "email", "createdAt", "updatedAt"]
+    },
+    "ArchivedSession": {
+      "title": "ArchivedSession",
+      "description": "Compact metadata record for an editorial session synced across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Stable session identifier."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240,
+          "description": "Session display title."
+        },
+        "mode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "article",
+            "debunk",
+            "short_video",
+            "infographic",
+            "quick_post",
+            "interview",
+            "foresight",
+            "strategic_inference",
+            "grey_zone",
+            "qa_audit",
+            "crisis_response"
+          ],
+          "description": "Editorial workflow mode."
+        },
+        "angle": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Selected editorial angle identifier."
+        },
+        "customAngle": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional custom editorial angle text."
+        },
+        "articleFormat": {
+          "type": "string",
+          "enum": ["clean", "audited"],
+          "description": "Default output format for the session."
+        },
+        "messageCount": {
+          "type": "integer",
+          "description": "Number of messages stored in the session subcollection."
+        },
+        "lastPreview": {
+          "type": "string",
+          "maxLength": 320,
+          "description": "Short text preview of the latest message for list rendering."
+        },
+        "clientCreatedAt": {
+          "type": "integer",
+          "description": "Client creation epoch milliseconds for cross-device sorting."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client last-modified epoch milliseconds for conflict resolution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when first synced."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "title",
+        "mode",
+        "messageCount",
+        "clientCreatedAt",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ArchivedMessage": {
+      "title": "ArchivedMessage",
+      "description": "Single message inside an archived editorial session subcollection.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Stable message identifier."
+        },
+        "sessionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Parent session identifier."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "model"],
+          "description": "Message author role."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 200000,
+          "description": "Message body or article markdown."
+        },
+        "mode": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Editorial mode used for this message."
+        },
+        "angle": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Editorial angle used for this message."
+        },
+        "customAngle": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Optional custom angle."
+        },
+        "articleFormat": {
+          "type": "string",
+          "enum": ["clean", "audited"],
+          "description": "Output format for model messages."
+        },
+        "provider": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Optional provider name."
+        },
+        "model": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Optional model identifier."
+        },
+        "webSearchEnabled": {
+          "type": "boolean",
+          "description": "Whether web grounding was enabled."
+        },
+        "error": {
+          "type": "string",
+          "maxLength": 1000,
+          "description": "Optional error text."
+        },
+        "attachmentNames": {
+          "type": "array",
+          "description": "Bounded list (<= 5) of attached file or link names for display."
+        },
+        "clientCreatedAt": {
+          "type": "integer",
+          "description": "Message creation epoch milliseconds for ordering."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when first synced."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "sessionId",
+        "role",
+        "text",
+        "clientCreatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "RulesState": {
+      "title": "RulesState",
+      "description": "Compact owner state storing disabled editorial rule IDs across devices.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Owner Firebase Auth UID."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "Fixed rules state identifier ('default')."
+        },
+        "disabledRuleIds": {
+          "type": "array",
+          "description": "Bounded list (<= 200) of disabled rule IDs."
+        },
+        "clientUpdatedAt": {
+          "type": "integer",
+          "description": "Client last-modified epoch milliseconds for conflict resolution."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when first created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when last updated."
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "disabledRuleIds",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomRuleDoc": {
+      "title": "CustomRuleDoc",
+      "description": "A user-created custom editorial rule synced as its own document.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "originalRuleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "relativePath": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "layerId": {
+          "type": "string",
+          "enum": [
+            "05_legal",
+            "02_editorial",
+            "03_operational",
+            "01_strategic",
+            "00_governance",
+            "07_brand",
+            "04_visual",
+            "06_analytical",
+            "custom"
+          ]
+        },
+        "layerLabel": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "priority": {
+          "type": "integer"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 240
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "clientUpdatedAt": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "originalRuleId",
+        "filename",
+        "layerId",
+        "title",
+        "content",
+        "enabled",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EditedRuleDoc": {
+      "title": "EditedRuleDoc",
+      "description": "User override text for a base editorial constitution document.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "originalRuleId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "content": {
+          "type": "string",
+          "maxLength": 120000
+        },
+        "clientUpdatedAt": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "id",
+        "originalRuleId",
+        "content",
+        "clientUpdatedAt",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private owner-only user profile document storing verified identity metadata."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/ArchivedSession" },
+      "description": "User's private archived editorial sessions synced across devices."
+    },
+    "/users/{userId}/sessions/{sessionId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ArchivedMessage" },
+      "description": "Messages belonging to an archived editorial session."
+    },
+    "/users/{userId}/rules_state/{stateId}": {
+      "schema": { "$ref": "#/entities/RulesState" },
+      "description": "User's disabled rule IDs state synced across devices."
+    },
+    "/users/{userId}/custom_rules/{ruleId}": {
+      "schema": { "$ref": "#/entities/CustomRuleDoc" },
+      "description": "User's custom editorial rules synced individually across devices."
+    },
+    "/users/{userId}/edited_rules/{ruleId}": {
+      "schema": { "$ref": "#/entities/EditedRuleDoc" },
+      "description": "User's overrides to base constitution documents synced individually across devices."
+    }
+  }
+}

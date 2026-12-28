@@ -1,0 +1,17 @@
+EVENT-YYYYMMDD-XX/
+  01_INPUT/
+    script_approved.md
+    voiceover_final.wav
+    evidence_refs.md
+  02_PROJECT/
+    HODOTH_EVENT-YYYYMMDD-XX_9x16_PROJECT_V01_WIP.aep
+    HODOTH_EVENT-YYYYMMDD-XX_16x9_PROJECT_V01_WIP.prproj
+  03_EXPORT/
+    HODOTH_EVENT-YYYYMMDD-XX_9x16_MASTER_V01_RC.mp4
+    HODOTH_EVENT-YYYYMMDD-XX_16x9_MASTER_V01_RC.mp4
+  04_QA/
+    visual_qa_scorecard.md
+    version_log.md
+    handoff_checklist.md
+  05_ARCHIVE/
+    HODOTH_EVENT-YYYYMMDD-XX_9x16_MASTER_V03_PUBLISHED.mp4

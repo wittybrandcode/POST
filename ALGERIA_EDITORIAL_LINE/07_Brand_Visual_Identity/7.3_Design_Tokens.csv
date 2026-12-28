@@ -1,0 +1,30 @@
+Category,Token,Value,Usage
+color,color.bg.canvas,#F6F6F5,خلفية المنصة واللوحات الهادئة في الوضع النهاري
+color,color.bg.card,#FFFFFF,بطاقات التحرير ومسرح القراءة الصافي في الوضع النهاري
+color,color.bg.fill_secondary,#EBEBEA,خلفية أزرار التعبئة الثانوية بدون حدود في الوضع النهاري
+color,color.bg.dark_stage,#18181B,خلفية المسرح الرئيسي في الوضع الداكن (الأسود الفاتح)
+color,color.bg.dark_surface,#202024,اللوحات والبطاقات الرئيسية في الوضع الداكن
+color,color.bg.dark_elevated,#27272C,العناصر والمناطق المرتفعة في الوضع الداكن
+color,color.bg.dark_fill,#313138,أزرار التعبئة الثانوية بدون حدود في الوضع الداكن (Hover #3D3D46)
+color,color.text.primary,#18181B,الحبر الأساسي (الأسود الفاتح) على الخلفيات البيضاء
+color,color.text.muted,#52525B,النصوص الثانوية والبيانات الوصفية في الوضع النهاري
+color,color.text.inverse,#FFFFFF,النص الأبيض على الخلفيات الداكنة وأزرار التمييز الحمراء
+color,color.text.dark_muted,#A1A1AA,النصوص الثانوية في الوضع الداكن
+color,color.accent.crimson,#F40009,أحمر كوكاكولا النقي للتمييز السيادي وبؤر الحسم (<= 10% مساحة)
+color,color.accent.crimson_hover,#D60008,حالة التمرير لأزرار التعبئة الأساسية بلون التمييز
+color,color.accent.crimson_tint_light,#FDE8E9,خلفية التنبيهات اللطيفة في الوضع النهاري
+color,color.accent.crimson_tint_dark,#321619,خلفية التنبيهات اللطيفة في الوضع الداكن
+color,color.border.light_divider,#E4E4E2,الفواصل الهيكلية الدقيقة في الوضع النهاري دون حدود للأزرار
+color,color.border.dark_divider,#2C2C33,الفواصل الهيكلية الدقيقة في الوضع الداكن دون حدود للأزرار
+font,font.family.primary,"Cairo, system-ui, -apple-system, sans-serif",عائلة الخط العربية المعتمدة لكل الواجهات والمواد البصرية
+font,font.family.mono,"JetBrains Mono, IBM Plex Mono, ui-monospace, monospace",الخط الأحادي للأرقام الجدولية والمعرفات والملفات البرمجية
+font,font.weight.heading,700-900,أوزان العناوين
+font,font.weight.body,400-500,أوزان النصوص المتنية والفرعية
+space,space.1,4px,مسافات دقيقة داخل العناصر الصغيرة
+space,space.2,8px,مسافة افتراضية بين النص والعنصر
+space,space.3,16px,فصل البلوكات الأساسية
+stroke,stroke.button,0px,أزرار تعبئة خالية من الحدود الخارجية لتخفيف الكثافة البصرية
+stroke,stroke.map,1px,حدود خرائط قياسية
+stroke,stroke.splitter,1px,الفواصل المتحركة أفقياً وعمودياً بين لوحات غرفة التحرير
+radius,radius.default,0px,حواف حادة افتراضيا بما ينسجم مع الهوية الصارمة
+motion,motion.accent.pulse,200-400ms,نبضات إبراز قصيرة دون مبالغة

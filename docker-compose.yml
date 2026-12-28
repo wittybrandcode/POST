@@ -1,0 +1,37 @@
+services:
+  post-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: post-editorial
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      # Enable only on trusted self-hosted networks (e.g. Ollama / vLLM):
+      # ALLOW_LOCAL_LLM: "true"
+      # Connect to the optional bundled SearXNG service below:
+      # SEARXNG_BASE_URL: "http://searxng:8080"
+      # Optional server-side rate limit (requests per minute):
+      RATE_LIMIT_RPM: "30"
+    networks:
+      - post_internal
+
+  searxng:
+    image: searxng/searxng:latest
+    container_name: post-searxng
+    restart: unless-stopped
+    profiles:
+      - with-search
+    volumes:
+      - ./deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro
+    environment:
+      SEARXNG_BASE_URL: http://localhost:8080/
+    networks:
+      - post_internal
+
+networks:
+  post_internal:
+    driver: bridge

@@ -1,0 +1,1424 @@
+[
+  {
+    "id": "TRI-001",
+    "domain": "مؤسسات رسمية",
+    "ar": "وكالة الأنباء الجزائرية",
+    "fr": "Algérie Presse Service (APS)",
+    "en": "Algeria Press Service (APS)",
+    "forbidden_fr_en": "State propaganda outlet",
+    "ref": "5.2 §6"
+  },
+  {
+    "id": "TRI-002",
+    "domain": "مؤسسات رسمية",
+    "ar": "الديوان الوطني للإحصائيات",
+    "fr": "Office National des Statistiques (ONS)",
+    "en": "National Office of Statistics (ONS)",
+    "forbidden_fr_en": "Unofficial estimate bureau",
+    "ref": "5.2 §6"
+  },
+  {
+    "id": "TRI-003",
+    "domain": "مؤسسات رسمية",
+    "ar": "بنك الجزائر",
+    "fr": "Banque d'Algérie",
+    "en": "Bank of Algeria",
+    "forbidden_fr_en": "Regime treasury",
+    "ref": "5.2 §6"
+  },
+  {
+    "id": "TRI-004",
+    "domain": "مؤسسات رسمية",
+    "ar": "مجمع سوناطراك",
+    "fr": "Sonatrach",
+    "en": "Sonatrach",
+    "forbidden_fr_en": "State gas monopoly cartel",
+    "ref": "5.2 §6"
+  },
+  {
+    "id": "TRI-005",
+    "domain": "مؤسسات رسمية",
+    "ar": "مجمع سونلغاز",
+    "fr": "Sonelgaz",
+    "en": "Sonelgaz",
+    "forbidden_fr_en": "Power utility monopoly",
+    "ref": "5.2 §6"
+  },
+  {
+    "id": "TRI-006",
+    "domain": "مؤسسات رسمية",
+    "ar": "المديرية العامة للجمارك",
+    "fr": "Direction Générale des Douanes (DGD)",
+    "en": "Directorate General of Customs",
+    "forbidden_fr_en": "Trade blockade agency",
+    "ref": "5.2 §6"
+  },
+  {
+    "id": "TRI-007",
+    "domain": "مؤسسات رسمية",
+    "ar": "السلطة الوطنية المستقلة للانتخابات",
+    "fr": "Autorité Nationale Indépendante des Élections (ANIE)",
+    "en": "Independent National Electoral Authority (ANIE)",
+    "forbidden_fr_en": "State polling panel",
+    "ref": "DOM-ELECTIONS-POLLS"
+  },
+  {
+    "id": "TRI-008",
+    "domain": "مؤسسات رسمية",
+    "ar": "المحكمة الدستورية",
+    "fr": "Cour Constitutionnelle",
+    "en": "Constitutional Court",
+    "forbidden_fr_en": "Political validation council",
+    "ref": "DOM-ELECTIONS-POLLS"
+  },
+  {
+    "id": "TRI-009",
+    "domain": "السيادة والشرعية",
+    "ar": "إقليم خاضع لتصفية الاستعمار",
+    "fr": "Territoire non autonome soumis à la décolonisation",
+    "en": "Non-self-governing territory subject to decolonization",
+    "forbidden_fr_en": "Disputed border provinces / Moroccan Sahara",
+    "ref": "5.1 §2.2"
+  },
+  {
+    "id": "TRI-010",
+    "domain": "السيادة والشرعية",
+    "ar": "حق تقرير المصير",
+    "fr": "Droit à l'autodétermination",
+    "en": "Right to self-determination",
+    "forbidden_fr_en": "Autonomy concession",
+    "ref": "5.1 §2.2"
+  },
+  {
+    "id": "TRI-011",
+    "domain": "السيادة والشرعية",
+    "ar": "الأراضي الفلسطينية المحتلة",
+    "fr": "Territoires palestiniens occupés",
+    "en": "Occupied Palestinian Territories",
+    "forbidden_fr_en": "Disputed West Bank areas",
+    "ref": "5.1 §2.2"
+  },
+  {
+    "id": "TRI-012",
+    "domain": "السيادة والشرعية",
+    "ar": "الاحتلال الإسرائيلي",
+    "fr": "Occupation israélienne",
+    "en": "Israeli occupation",
+    "forbidden_fr_en": "Symmetrical local conflict",
+    "ref": "5.1 §2.2"
+  },
+  {
+    "id": "TRI-013",
+    "domain": "الدبلوماسية والمناطق الرمادية",
+    "ar": "مراجعة حسابات المصالح",
+    "fr": "Réévaluation des intérêts stratégiques",
+    "en": "Recalibration of strategic interests",
+    "forbidden_fr_en": "Diplomatic capitulation / concessions",
+    "ref": "2.3 §6"
+  },
+  {
+    "id": "TRI-014",
+    "domain": "الدبلوماسية والمناطق الرمادية",
+    "ar": "إعادة تموضع استراتيجي",
+    "fr": "Repositionnement stratégique",
+    "en": "Strategic repositioning",
+    "forbidden_fr_en": "Betrayal by allies",
+    "ref": "2.15"
+  },
+  {
+    "id": "TRI-015",
+    "domain": "الدبلوماسية والمناطق الرمادية",
+    "ar": "عدم الانحياز الإيجابي",
+    "fr": "Non-alignement positif",
+    "en": "Constructive non-alignment",
+    "forbidden_fr_en": "Bloc alignment",
+    "ref": "2.19 ALG-DIPLO"
+  },
+  {
+    "id": "TRI-016",
+    "domain": "الدبلوماسية والمناطق الرمادية",
+    "ar": "تدابير تقييدية أحادية",
+    "fr": "Mesures restrictives unilatérales",
+    "en": "Unilateral restrictive measures",
+    "forbidden_fr_en": "Global UN embargo",
+    "ref": "DOM-DIPLO-LEGAL"
+  },
+  {
+    "id": "TRI-017",
+    "domain": "الدبلوماسية والمناطق الرمادية",
+    "ar": "مذكرة تفاهم إطارية",
+    "fr": "Protocole d'accord-cadre (MoU)",
+    "en": "Framework Memorandum of Understanding",
+    "forbidden_fr_en": "Binding ratified treaty",
+    "ref": "DOM-DIPLO-LEGAL"
+  },
+  {
+    "id": "TRI-018",
+    "domain": "الأمن والساحل",
+    "ar": "جماعات مسلحة غير حكومية",
+    "fr": "Groupes armés non étatiques",
+    "en": "Non-state armed groups",
+    "forbidden_fr_en": "Random regional rebels",
+    "ref": "DOM-SECURITY-SAHEL"
+  },
+  {
+    "id": "TRI-019",
+    "domain": "الأمن والساحل",
+    "ar": "التنمية الحدودية المتكاملة",
+    "fr": "Développement frontalier intégré",
+    "en": "Integrated borderland development",
+    "forbidden_fr_en": "Border militarization zone",
+    "ref": "2.19 ALG-SAHEL"
+  },
+  {
+    "id": "TRI-020",
+    "domain": "الأمن والساحل",
+    "ar": "رفض التدخل العسكري الأجنبي",
+    "fr": "Rejet de l'intervention militaire étrangère",
+    "en": "Rejection of foreign military intervention",
+    "forbidden_fr_en": "Isolationist posture",
+    "ref": "2.19 ALG-SAHEL"
+  },
+  {
+    "id": "TRI-021",
+    "domain": "الطاقة والممرات",
+    "ar": "السيادة الطاقوية",
+    "fr": "Souveraineté énergétique",
+    "en": "Energy sovereignty",
+    "forbidden_fr_en": "Resource nationalism threat",
+    "ref": "2.19 ALG-CORRIDOR"
+  },
+  {
+    "id": "TRI-022",
+    "domain": "الطاقة والممرات",
+    "ar": "الطاقة التعاقدية مقابل التدفق الفعلي",
+    "fr": "Capacité contractuelle vs flux effectifs",
+    "en": "Contracted capacity vs actual flows",
+    "forbidden_fr_en": "Theoretical production equals exports",
+    "ref": "DOM-ENERGY-CORRIDORS"
+  },
+  {
+    "id": "TRI-023",
+    "domain": "الطاقة والممرات",
+    "ar": "عقود الغاز طويلة الأمد",
+    "fr": "Contrats gaziers à long terme",
+    "en": "Long-term gas supply contracts",
+    "forbidden_fr_en": "Spot market dependency",
+    "ref": "2.19 ALG-CORRIDOR"
+  },
+  {
+    "id": "TRI-024",
+    "domain": "الطاقة والممرات",
+    "ar": "نقطة اختناق بحرية",
+    "fr": "Point de passage stratégique (Chokepoint)",
+    "en": "Maritime chokepoint",
+    "forbidden_fr_en": "Blocked waterway",
+    "ref": "2.3 §3"
+  },
+  {
+    "id": "TRI-025",
+    "domain": "الاقتصاد الكلي",
+    "ar": "التضخم الأساسي مقابل التضخم المستورد",
+    "fr": "Inflation sous-jacente vs inflation importée",
+    "en": "Core inflation vs imported inflation",
+    "forbidden_fr_en": "Hyperinflation collapse",
+    "ref": "DOM-MACRO-ECON"
+  },
+  {
+    "id": "TRI-026",
+    "domain": "الاقتصاد الكلي",
+    "ar": "سعر الصرف المرجعي الرسمي",
+    "fr": "Taux de change officiel de référence",
+    "en": "Official reference exchange rate",
+    "forbidden_fr_en": "Black market peg",
+    "ref": "DOM-MACRO-ECON"
+  },
+  {
+    "id": "TRI-027",
+    "domain": "الاقتصاد الكلي",
+    "ar": "صافي احتياطات الصرف",
+    "fr": "Réserves de change nettes",
+    "en": "Net foreign exchange reserves",
+    "forbidden_fr_en": "State liquidity exhaustion",
+    "ref": "2.19 ALG-ECON"
+  },
+  {
+    "id": "TRI-028",
+    "domain": "الاقتصاد الكلي",
+    "ar": "الصادرات خارج المحروقات",
+    "fr": "Exportations hors hydrocarbures",
+    "en": "Non-hydrocarbon exports",
+    "forbidden_fr_en": "Marginal barter trade",
+    "ref": "2.19 ALG-ECON"
+  },
+  {
+    "id": "TRI-029",
+    "domain": "التجارة والمياه والغذاء",
+    "ar": "قائمة التنازلات الجمركية السارية",
+    "fr": "Liste des concessions tarifaires en vigueur",
+    "en": "Active tariff concession schedule",
+    "forbidden_fr_en": "Zero-duty blanket opening",
+    "ref": "DOM-AFRICA-TRADE"
+  },
+  {
+    "id": "TRI-030",
+    "domain": "التجارة والمياه والغذاء",
+    "ar": "شهادة المنشأ المعتمدة",
+    "fr": "Certificat d'origine agréé (ZLECAF)",
+    "en": "Certified AfCFTA certificate of origin",
+    "forbidden_fr_en": "Unverified transit pass",
+    "ref": "DOM-AFRICA-TRADE"
+  },
+  {
+    "id": "TRI-031",
+    "domain": "التجارة والمياه والغذاء",
+    "ar": "القدرة التصميمية لمحطات التحلية",
+    "fr": "Capacité nominale des stations de dessalement",
+    "en": "Desalination plant nameplate capacity",
+    "forbidden_fr_en": "Unlimited water output",
+    "ref": "DOM-WATER-FOOD"
+  },
+  {
+    "id": "TRI-032",
+    "domain": "التجارة والمياه والغذاء",
+    "ar": "الأمن الغذائي ونسبة تغطية الحبوب",
+    "fr": "Sécurité alimentaire et taux de couverture céréalière",
+    "en": "Food security and cereal self-sufficiency ratio",
+    "forbidden_fr_en": "Total absolute self-sufficiency",
+    "ref": "DOM-WATER-FOOD"
+  },
+  {
+    "id": "TRI-033",
+    "domain": "القضاء والتحكيم",
+    "ar": "موقوف قيد التحقيق القضائي",
+    "fr": "Personne mise en examen / sous enquête judiciaire",
+    "en": "Suspect under judicial investigation",
+    "forbidden_fr_en": "Convicted criminal",
+    "ref": "DOM-JUSTICE-PRESUMPTION"
+  },
+  {
+    "id": "TRI-034",
+    "domain": "القضاء والتحكيم",
+    "ar": "قرينة البراءة",
+    "fr": "Présomption d'innocence",
+    "en": "Presumption of innocence",
+    "forbidden_fr_en": "Pre-trial guilt",
+    "ref": "DOM-JUSTICE-PRESUMPTION"
+  },
+  {
+    "id": "TRI-035",
+    "domain": "القضاء والتحكيم",
+    "ar": "التحكيم الاستثماري الدولي",
+    "fr": "Arbitrage international des investissements (CIRDI/CNUDCI)",
+    "en": "International investment arbitration (ICSID/UNCITRAL)",
+    "forbidden_fr_en": "Confirmed fraud penalty",
+    "ref": "DOM-ARBITRATION-CONTRACTS"
+  },
+  {
+    "id": "TRI-036",
+    "domain": "القضاء والتحكيم",
+    "ar": "حق الرد والتوضيح المؤسسي",
+    "fr": "Droit de réponse institutionnel",
+    "en": "Institutional right of reply",
+    "forbidden_fr_en": "Unilateral accusation publishing",
+    "ref": "5.5"
+  },
+  {
+    "id": "TRI-037",
+    "domain": "الهجرة والتحقق والتضليل",
+    "ar": "الهجرة النظامية والتنقل المهني",
+    "fr": "Migration régulière et mobilité professionnelle",
+    "en": "Regular migration and labor mobility",
+    "forbidden_fr_en": "Migrant invasion",
+    "ref": "DOM-MIGRATION-DIASPORA"
+  },
+  {
+    "id": "TRI-038",
+    "domain": "الهجرة والتحقق والتضليل",
+    "ar": "طالب لجوء قيد البت القانوني",
+    "fr": "Demandeur d'asile en cours d'instruction",
+    "en": "Pending asylum applicant",
+    "forbidden_fr_en": "Bogus refugee",
+    "ref": "DOM-MIGRATION-DIASPORA"
+  },
+  {
+    "id": "TRI-039",
+    "domain": "الهجرة والتحقق والتضليل",
+    "ar": "مادة أرشيفية توضيحية غير معاصرة",
+    "fr": "Image d'archives illustrative hors contexte temporel",
+    "en": "Non-contemporaneous illustrative archive footage",
+    "forbidden_fr_en": "Verified live footage",
+    "ref": "DOM-COUNTER-DISINFO"
+  },
+  {
+    "id": "TRI-040",
+    "domain": "الهجرة والتحقق والتضليل",
+    "ar": "الحروب الإدراكية والتضليل الممنهج",
+    "fr": "Guerre cognitive et désinformation structurée",
+    "en": "Cognitive warfare and coordinated disinformation",
+    "forbidden_fr_en": "Harmless social rumor",
+    "ref": "2.19 ALG-SHIELD"
+  },
+  {
+    "id": "TRI-041",
+    "domain": "الاقتصاد الرقمي والأمن السيبراني",
+    "ar": "السيادة الرقمية",
+    "fr": "Souveraineté numérique",
+    "en": "Digital sovereignty",
+    "forbidden_fr_en": "Digital isolationism",
+    "ref": "DOM-DIGITAL-AI-CYBER"
+  },
+  {
+    "id": "TRI-042",
+    "domain": "الاقتصاد الرقمي والأمن السيبراني",
+    "ar": "توطين المعطيات الشخصية",
+    "fr": "Localisation des données personnelles",
+    "en": "Personal data localization",
+    "forbidden_fr_en": "Internet shutdown",
+    "ref": "DOM-DIGITAL-AI-CYBER"
+  },
+  {
+    "id": "TRI-043",
+    "domain": "الاقتصاد الرقمي والأمن السيبراني",
+    "ar": "مراكز البيانات المحلية",
+    "fr": "Centres de données locaux",
+    "en": "Domestic data centers",
+    "forbidden_fr_en": "Closed state servers",
+    "ref": "DOM-DIGITAL-AI-CYBER"
+  },
+  {
+    "id": "TRI-044",
+    "domain": "الاقتصاد الرقمي والأمن السيبراني",
+    "ar": "البنية التحتية السحابية السيادية",
+    "fr": "Infrastructure cloud souveraine",
+    "en": "Sovereign cloud infrastructure",
+    "forbidden_fr_en": "Walled private intranet",
+    "ref": "DOM-DIGITAL-AI-CYBER"
+  },
+  {
+    "id": "TRI-045",
+    "domain": "الاقتصاد الرقمي والأمن السيبراني",
+    "ar": "الهجوم السيبراني المؤكّد",
+    "fr": "Cyberattaque confirmée",
+    "en": "Confirmed cyberattack",
+    "forbidden_fr_en": "Total cyber war",
+    "ref": "DOM-DIGITAL-AI-CYBER"
+  },
+  {
+    "id": "TRI-046",
+    "domain": "الاقتصاد الرقمي والأمن السيبراني",
+    "ar": "محاولة اختراق غير مصنفة",
+    "fr": "Tentative d'intrusion non qualifiée",
+    "en": "Unattributed intrusion attempt",
+    "forbidden_fr_en": "Verified foreign hack",
+    "ref": "DOM-DIGITAL-AI-CYBER"
+  },
+  {
+    "id": "TRI-047",
+    "domain": "الاقتصاد الرقمي والأمن السيبراني",
+    "ar": "فريق الاستجابة للحوادث السيبرانية",
+    "fr": "Équipe de réponse aux incidents cyber (CERT/CSIRT)",
+    "en": "Computer Security Incident Response Team (CSIRT)",
+    "forbidden_fr_en": "Cyber censorship squad",
+    "ref": "DOM-DIGITAL-AI-CYBER"
+  },
+  {
+    "id": "TRI-048",
+    "domain": "الاقتصاد الرقمي والأمن السيبراني",
+    "ar": "حوكمة الذكاء الاصطناعي",
+    "fr": "Gouvernance de l'intelligence artificielle",
+    "en": "Artificial intelligence governance",
+    "forbidden_fr_en": "AI innovation ban",
+    "ref": "DOM-DIGITAL-AI-CYBER"
+  },
+  {
+    "id": "TRI-049",
+    "domain": "الاقتصاد الرقمي والأمن السيبراني",
+    "ar": "الإشراف البشري على الأنظمة الذكية",
+    "fr": "Supervision humaine des systèmes intelligents",
+    "en": "Human-in-the-loop oversight",
+    "forbidden_fr_en": "Autonomous machine authority",
+    "ref": "DOM-DIGITAL-AI-CYBER"
+  },
+  {
+    "id": "TRI-050",
+    "domain": "الاقتصاد الرقمي والأمن السيبراني",
+    "ar": "الوسائط المولّدة رقمياً",
+    "fr": "Médias générés numériquement (médias synthétiques)",
+    "en": "Digitally generated synthetic media",
+    "forbidden_fr_en": "Authentic raw documentary footage",
+    "ref": "4.5"
+  },
+  {
+    "id": "TRI-051",
+    "domain": "الاقتصاد الرقمي والأمن السيبراني",
+    "ar": "بيانات إثبات المصدر الرقمي (C2PA)",
+    "fr": "Métadonnées de provenance numérique (C2PA)",
+    "en": "Content provenance credentials (C2PA)",
+    "forbidden_fr_en": "Unquestionable authenticity stamp",
+    "ref": "4.5"
+  },
+  {
+    "id": "TRI-052",
+    "domain": "الاقتصاد الرقمي والأمن السيبراني",
+    "ar": "ترخيص أنظمة الذكاء الاصطناعي",
+    "fr": "Homologation des systèmes d'IA",
+    "en": "AI system licensing and compliance",
+    "forbidden_fr_en": "Arbitrary tech blockade",
+    "ref": "DOM-DIGITAL-AI-CYBER"
+  },
+  {
+    "id": "TRI-053",
+    "domain": "الانتقال الطاقوي والمعادن الحرجة والكربون",
+    "ar": "الهيدروجين الأخضر",
+    "fr": "Hydrogène vert",
+    "en": "Green hydrogen",
+    "forbidden_fr_en": "Gas-based green hydrogen",
+    "ref": "DOM-ENERGY-TRANSITION-CARBON"
+  },
+  {
+    "id": "TRI-054",
+    "domain": "الانتقال الطاقوي والمعادن الحرجة والكربون",
+    "ar": "الهيدروجين الأزرق",
+    "fr": "Hydrogène bleu (avec captage de carbone)",
+    "en": "Blue hydrogen (with carbon capture)",
+    "forbidden_fr_en": "Zero-emission fossil hydrogen",
+    "ref": "DOM-ENERGY-TRANSITION-CARBON"
+  },
+  {
+    "id": "TRI-055",
+    "domain": "الانتقال الطاقوي والمعادن الحرجة والكربون",
+    "ar": "الهيدروجين الرمادي",
+    "fr": "Hydrogène gris",
+    "en": "Grey hydrogen",
+    "forbidden_fr_en": "Clean renewable hydrogen",
+    "ref": "DOM-ENERGY-TRANSITION-CARBON"
+  },
+  {
+    "id": "TRI-056",
+    "domain": "الانتقال الطاقوي والمعادن الحرجة والكربون",
+    "ar": "الطاقة المركّبة المثبّتة",
+    "fr": "Capacité installée",
+    "en": "Installed generation capacity",
+    "forbidden_fr_en": "Delivered annual electricity output",
+    "ref": "DOM-ENERGY-TRANSITION-CARBON"
+  },
+  {
+    "id": "TRI-057",
+    "domain": "الانتقال الطاقوي والمعادن الحرجة والكربون",
+    "ar": "الإنتاج الفعلي المسلّم",
+    "fr": "Production effective livrée",
+    "en": "Actual delivered output",
+    "forbidden_fr_en": "Theoretical target capacity",
+    "ref": "DOM-ENERGY-TRANSITION-CARBON"
+  },
+  {
+    "id": "TRI-058",
+    "domain": "الانتقال الطاقوي والمعادن الحرجة والكربون",
+    "ar": "الاحتياطي المؤكد القابل للاستخراج",
+    "fr": "Réserves prouvées exploitables",
+    "en": "Proven recoverable reserves",
+    "forbidden_fr_en": "Unverified geological rumor",
+    "ref": "DOM-ENERGY-TRANSITION-CARBON"
+  },
+  {
+    "id": "TRI-059",
+    "domain": "الانتقال الطاقوي والمعادن الحرجة والكربون",
+    "ar": "الموارد الجيولوجية المقدّرة",
+    "fr": "Ressources géologiques estimées",
+    "en": "Estimated geological resources",
+    "forbidden_fr_en": "Bankable commercial reserves",
+    "ref": "DOM-ENERGY-TRANSITION-CARBON"
+  },
+  {
+    "id": "TRI-060",
+    "domain": "الانتقال الطاقوي والمعادن الحرجة والكربون",
+    "ar": "آلية تعديل الكربون على الحدود (CBAM)",
+    "fr": "Mécanisme d'ajustement carbone aux frontières (MACF/CBAM)",
+    "en": "Carbon Border Adjustment Mechanism (CBAM)",
+    "forbidden_fr_en": "Punitive anti-energy embargo",
+    "ref": "DOM-ENERGY-TRANSITION-CARBON"
+  },
+  {
+    "id": "TRI-061",
+    "domain": "الانتقال الطاقوي والمعادن الحرجة والكربون",
+    "ar": "المعادن الحرجة والاستراتيجية",
+    "fr": "Minéraux critiques et stratégiques",
+    "en": "Critical and strategic minerals",
+    "forbidden_fr_en": "Unprocessed commodity scrap",
+    "ref": "DOM-ENERGY-TRANSITION-CARBON"
+  },
+  {
+    "id": "TRI-062",
+    "domain": "الانتقال الطاقوي والمعادن الحرجة والكربون",
+    "ar": "البصمة الكربونية للمنتج الصناعي",
+    "fr": "Empreinte carbone du produit industriel",
+    "en": "Industrial product carbon footprint",
+    "forbidden_fr_en": "Zero-carbon claim without audit",
+    "ref": "DOM-ENERGY-TRANSITION-CARBON"
+  },
+  {
+    "id": "TRI-063",
+    "domain": "المالية الإسلامية والمصرفية",
+    "ar": "الصكوك السيادية",
+    "fr": "Sukuk souverains",
+    "en": "Sovereign sukuk",
+    "forbidden_fr_en": "Risk-free guaranteed interest bond",
+    "ref": "DOM-ISLAMIC-FINANCE"
+  },
+  {
+    "id": "TRI-064",
+    "domain": "المالية الإسلامية والمصرفية",
+    "ar": "عقد المرابحة",
+    "fr": "Contrat Mourabaha",
+    "en": "Murabaha financing contract",
+    "forbidden_fr_en": "Conventional interest loan",
+    "ref": "DOM-ISLAMIC-FINANCE"
+  },
+  {
+    "id": "TRI-065",
+    "domain": "المالية الإسلامية والمصرفية",
+    "ar": "عقد المشاركة",
+    "fr": "Contrat Moucharaka",
+    "en": "Musharakah equity partnership",
+    "forbidden_fr_en": "Fixed-yield debt note",
+    "ref": "DOM-ISLAMIC-FINANCE"
+  },
+  {
+    "id": "TRI-066",
+    "domain": "المالية الإسلامية والمصرفية",
+    "ar": "عقد المضاربة",
+    "fr": "Contrat Moudaraba",
+    "en": "Mudarabah profit-sharing contract",
+    "forbidden_fr_en": "Guaranteed return deposit",
+    "ref": "DOM-ISLAMIC-FINANCE"
+  },
+  {
+    "id": "TRI-067",
+    "domain": "المالية الإسلامية والمصرفية",
+    "ar": "التمويل التشاركي",
+    "fr": "Finance participative",
+    "en": "Participatory finance",
+    "forbidden_fr_en": "Interest-bearing commercial credit",
+    "ref": "DOM-ISLAMIC-FINANCE"
+  },
+  {
+    "id": "TRI-068",
+    "domain": "المالية الإسلامية والمصرفية",
+    "ar": "الضمان السيادي",
+    "fr": "Garantie souveraine",
+    "en": "Sovereign guarantee",
+    "forbidden_fr_en": "Cost-free unlimited backing",
+    "ref": "DOM-ISLAMIC-FINANCE"
+  },
+  {
+    "id": "TRI-069",
+    "domain": "المالية الإسلامية والمصرفية",
+    "ar": "الكفالة التجارية",
+    "fr": "Cautionnement commercial",
+    "en": "Commercial surety guarantee",
+    "forbidden_fr_en": "State treasury bailout",
+    "ref": "DOM-ISLAMIC-FINANCE"
+  },
+  {
+    "id": "TRI-070",
+    "domain": "المالية الإسلامية والمصرفية",
+    "ar": "هيئة الرقابة الشرعية والمطابقة",
+    "fr": "Comité de conformité charaïque",
+    "en": "Sharia supervisory and compliance board",
+    "forbidden_fr_en": "Informal advisory endorsement",
+    "ref": "DOM-ISLAMIC-FINANCE"
+  },
+  {
+    "id": "TRI-071",
+    "domain": "المياه والتحكيم التجاري والموانئ واللوجستيك",
+    "ar": "الأمن المائي المستدام",
+    "fr": "Sécurité hydrique durable",
+    "en": "Sustainable water security",
+    "forbidden_fr_en": "Permanent drought collapse",
+    "ref": "DOM-WATER-FOOD"
+  },
+  {
+    "id": "TRI-072",
+    "domain": "المياه والتحكيم التجاري والموانئ واللوجستيك",
+    "ar": "الطاقة التشغيلية الفعلية للتحلية",
+    "fr": "Capacité opérationnelle effective de dessalement",
+    "en": "Actual operational desalination output",
+    "forbidden_fr_en": "Nameplate design promise",
+    "ref": "DOM-WATER-FOOD"
+  },
+  {
+    "id": "TRI-073",
+    "domain": "المياه والتحكيم التجاري والموانئ واللوجستيك",
+    "ar": "تغذية الطبقات الجوفية",
+    "fr": "Recharge des nappes phréatiques",
+    "en": "Aquifer recharge",
+    "forbidden_fr_en": "Irreversible aquifer depletion",
+    "ref": "DOM-WATER-FOOD"
+  },
+  {
+    "id": "TRI-074",
+    "domain": "المياه والتحكيم التجاري والموانئ واللوجستيك",
+    "ar": "مبلغ المطالبة الأولية في التحكيم",
+    "fr": "Montant initial réclamé en arbitrage",
+    "en": "Initial arbitration claim amount",
+    "forbidden_fr_en": "Final court fine owed",
+    "ref": "DOM-ARBITRATION-CONTRACTS"
+  },
+  {
+    "id": "TRI-075",
+    "domain": "المياه والتحكيم التجاري والموانئ واللوجستيك",
+    "ar": "الحكم التحكيمي النهائي القابل للتنفيذ",
+    "fr": "Sentence arbitrale définitive et exécutoire",
+    "en": "Final enforceable arbitral award",
+    "forbidden_fr_en": "Unverified lawsuit allegation",
+    "ref": "DOM-ARBITRATION-CONTRACTS"
+  },
+  {
+    "id": "TRI-076",
+    "domain": "المياه والتحكيم التجاري والموانئ واللوجستيك",
+    "ar": "الميناء الجاف والمنصة اللوجستية",
+    "fr": "Port sec et plateforme logistique",
+    "en": "Dry port and logistics hub",
+    "forbidden_fr_en": "Closed border depot",
+    "ref": "DOM-AFRICA-TRADE"
+  },
+  {
+    "id": "TRI-077",
+    "domain": "المياه والتحكيم التجاري والموانئ واللوجستيك",
+    "ar": "مناولة الحاويات (وحدة مكافئة لعشرين قدماً)",
+    "fr": "Manutention de conteneurs (EVP)",
+    "en": "Container throughput (TEU)",
+    "forbidden_fr_en": "Gross port cargo myth",
+    "ref": "DOM-AFRICA-TRADE"
+  },
+  {
+    "id": "TRI-078",
+    "domain": "المياه والتحكيم التجاري والموانئ واللوجستيك",
+    "ar": "الممر اللوجستي العابر للصحراء",
+    "fr": "Corridor logistique transsaharien",
+    "en": "Trans-Saharan logistics corridor",
+    "forbidden_fr_en": "Isolated desert track",
+    "ref": "2.19 ALG-CORRIDOR"
+  },
+  {
+    "id": "TRI-079",
+    "domain": "المياه والتحكيم التجاري والموانئ واللوجستيك",
+    "ar": "الإنفاق المنفّذ فعلياً مقابل المرصود",
+    "fr": "Dépenses exécutées vs crédits alloués",
+    "en": "Actual executed spend vs allocated budget",
+    "forbidden_fr_en": "Announced pledge equals spent cash",
+    "ref": "5.2 §7"
+  },
+  {
+    "id": "TRI-080",
+    "domain": "المياه والتحكيم التجاري والموانئ واللوجستيك",
+    "ar": "معدل النمو السنوي المركّب (CAGR)",
+    "fr": "Taux de croissance annuel composé (TCAC)",
+    "en": "Compound annual growth rate (CAGR)",
+    "forbidden_fr_en": "Cumulative multi-year growth figure",
+    "ref": "5.2 §7"
+  },
+  {
+    "id": "TRI-081",
+    "domain": "الشأن الاجتماعي والعمل والسكن",
+    "ar": "القدرة الشرائية",
+    "fr": "Pouvoir d'achat",
+    "en": "Purchasing power",
+    "forbidden_fr_en": "Salary collapse",
+    "ref": "DOM-SOCIAL-LABOR"
+  },
+  {
+    "id": "TRI-082",
+    "domain": "الشأن الاجتماعي والعمل والسكن",
+    "ar": "الشبكة الاستدلالية للأجور",
+    "fr": "Grille indiciaire des salaires",
+    "en": "Index-based salary scale",
+    "forbidden_fr_en": "Arbitrary pay sheet",
+    "ref": "DOM-SOCIAL-LABOR"
+  },
+  {
+    "id": "TRI-083",
+    "domain": "الشأن الاجتماعي والعمل والسكن",
+    "ar": "منحة البطالة",
+    "fr": "Allocation chômage",
+    "en": "Unemployment allowance",
+    "forbidden_fr_en": "Permanent handout",
+    "ref": "DOM-SOCIAL-LABOR"
+  },
+  {
+    "id": "TRI-084",
+    "domain": "الشأن الاجتماعي والعمل والسكن",
+    "ar": "إشعار بالإضراب",
+    "fr": "Préavis de grève",
+    "en": "Strike notice",
+    "forbidden_fr_en": "Wildcat rebellion",
+    "ref": "DOM-SOCIAL-LABOR"
+  },
+  {
+    "id": "TRI-085",
+    "domain": "الشأن الاجتماعي والعمل والسكن",
+    "ar": "الشريك الاجتماعي",
+    "fr": "Partenaire social",
+    "en": "Social partner",
+    "forbidden_fr_en": "Opposition faction",
+    "ref": "DOM-SOCIAL-LABOR"
+  },
+  {
+    "id": "TRI-086",
+    "domain": "الشأن الاجتماعي والعمل والسكن",
+    "ar": "الضمان الاجتماعي",
+    "fr": "Sécurité sociale",
+    "en": "Social security",
+    "forbidden_fr_en": "State charity",
+    "ref": "DOM-SOCIAL-LABOR"
+  },
+  {
+    "id": "TRI-087",
+    "domain": "الشأن الاجتماعي والعمل والسكن",
+    "ar": "السكن العمومي الإيجاري",
+    "fr": "Logement public locatif (LPL)",
+    "en": "Public rental housing",
+    "forbidden_fr_en": "Free flat giveaway",
+    "ref": "DOM-SOCIAL-LABOR"
+  },
+  {
+    "id": "TRI-088",
+    "domain": "الشأن الاجتماعي والعمل والسكن",
+    "ar": "مصلحة الاستعجالات الطبية",
+    "fr": "Service des urgences médicales",
+    "en": "Emergency medical department",
+    "forbidden_fr_en": "Collapsed ward",
+    "ref": "DOM-SOCIAL-LABOR"
+  },
+  {
+    "id": "TRI-089",
+    "domain": "الكوارث والطوارئ والحوادث الكبرى",
+    "ar": "الحماية المدنية",
+    "fr": "Protection civile",
+    "en": "Civil Protection",
+    "forbidden_fr_en": "Local volunteers only",
+    "ref": "DOM-DISASTER-CRISIS"
+  },
+  {
+    "id": "TRI-090",
+    "domain": "الكوارث والطوارئ والحوادث الكبرى",
+    "ar": "حصيلة أولية",
+    "fr": "Bilan provisoire",
+    "en": "Preliminary toll",
+    "forbidden_fr_en": "Final death toll",
+    "ref": "DOM-DISASTER-CRISIS"
+  },
+  {
+    "id": "TRI-091",
+    "domain": "الكوارث والطوارئ والحوادث الكبرى",
+    "ar": "عمليات الإجلاء والإنقاذ",
+    "fr": "Opérations d'évacuation et de sauvetage",
+    "en": "Evacuation and rescue operations",
+    "forbidden_fr_en": "Chaotic flight",
+    "ref": "DOM-DISASTER-CRISIS"
+  },
+  {
+    "id": "TRI-092",
+    "domain": "الكوارث والطوارئ والحوادث الكبرى",
+    "ar": "مخطط تنظيم النجدة (ORSEC)",
+    "fr": "Plan d'organisation des secours (ORSEC)",
+    "en": "Emergency relief plan (ORSEC)",
+    "forbidden_fr_en": "Ad-hoc emergency",
+    "ref": "DOM-DISASTER-CRISIS"
+  },
+  {
+    "id": "TRI-093",
+    "domain": "الكوارث والطوارئ والحوادث الكبرى",
+    "ar": "تحقيق تقني لتحديد الأسباب",
+    "fr": "Enquête technique d'établissement des causes",
+    "en": "Technical root-cause investigation",
+    "forbidden_fr_en": "Confirmed sabotage",
+    "ref": "DOM-DISASTER-CRISIS"
+  },
+  {
+    "id": "TRI-094",
+    "domain": "الكوارث والطوارئ والحوادث الكبرى",
+    "ar": "نشرية جوية خاصة (BMS)",
+    "fr": "Bulletin météorologique spécial (BMS)",
+    "en": "Special weather bulletin",
+    "forbidden_fr_en": "Online storm rumor",
+    "ref": "DOM-DISASTER-CRISIS"
+  },
+  {
+    "id": "TRI-095",
+    "domain": "الكوارث والطوارئ والحوادث الكبرى",
+    "ar": "إعادة تأهيل المناطق المتضررة",
+    "fr": "Réhabilitation des zones sinistrées",
+    "en": "Rehabilitation of affected areas",
+    "forbidden_fr_en": "Total abandonment",
+    "ref": "DOM-DISASTER-CRISIS"
+  },
+  {
+    "id": "TRI-096",
+    "domain": "التربية والتعليم العالي والشباب",
+    "ar": "الديوان الوطني للامتحانات والمسابقات",
+    "fr": "Office national des examens et concours (ONEC)",
+    "en": "National Office of Examinations and Competitions",
+    "forbidden_fr_en": "Exam rumor board",
+    "ref": "DOM-EDUCATION-YOUTH"
+  },
+  {
+    "id": "TRI-097",
+    "domain": "التربية والتعليم العالي والشباب",
+    "ar": "حركية الكفاءات الجامعية",
+    "fr": "Mobilité des compétences universitaires",
+    "en": "Academic talent mobility",
+    "forbidden_fr_en": "Permanent brain drain",
+    "ref": "DOM-EDUCATION-YOUTH"
+  },
+  {
+    "id": "TRI-098",
+    "domain": "التربية والتعليم العالي والشباب",
+    "ar": "مخبر بحث معتمد",
+    "fr": "Laboratoire de recherche agréé",
+    "en": "Accredited research laboratory",
+    "forbidden_fr_en": "Informal study group",
+    "ref": "DOM-EDUCATION-YOUTH"
+  },
+  {
+    "id": "TRI-099",
+    "domain": "التربية والتعليم العالي والشباب",
+    "ar": "المؤسسات الناشئة الحائزة على الوسم",
+    "fr": "Startups labellisées",
+    "en": "Certified startups",
+    "forbidden_fr_en": "Unverified tech project",
+    "ref": "DOM-EDUCATION-YOUTH"
+  },
+  {
+    "id": "TRI-100",
+    "domain": "التربية والتعليم العالي والشباب",
+    "ar": "براءة اختراع مسجّلة (INAPI)",
+    "fr": "Brevet d'invention enregistré (INAPI)",
+    "en": "Registered patent (INAPI)",
+    "forbidden_fr_en": "Claimed invention",
+    "ref": "DOM-EDUCATION-YOUTH"
+  },
+  {
+    "id": "TRI-101",
+    "domain": "التربية والتعليم العالي والشباب",
+    "ar": "التكوين والتعليم المهنيين",
+    "fr": "Formation et enseignement professionnels",
+    "en": "Vocational education and training",
+    "forbidden_fr_en": "Dropout track",
+    "ref": "DOM-EDUCATION-YOUTH"
+  },
+  {
+    "id": "TRI-102",
+    "domain": "التربية والتعليم العالي والشباب",
+    "ar": "المراجعة البيداغوجية للمناهج",
+    "fr": "Révision pédagogique des programmes",
+    "en": "Pedagogical curriculum review",
+    "forbidden_fr_en": "School collapse overhaul",
+    "ref": "DOM-EDUCATION-YOUTH"
+  },
+  {
+    "id": "TRI-103",
+    "domain": "الثقافة والرياضة والتراث والذاكرة",
+    "ar": "التراث الثقافي غير المادي",
+    "fr": "Patrimoine culturel immatériel",
+    "en": "Intangible cultural heritage",
+    "forbidden_fr_en": "Unclaimed folklore",
+    "ref": "DOM-CULTURE-SPORT-MEMORY"
+  },
+  {
+    "id": "TRI-104",
+    "domain": "الثقافة والرياضة والتراث والذاكرة",
+    "ar": "ملف الذاكرة الوطنية",
+    "fr": "Dossier de la mémoire nationale",
+    "en": "National memory dossier",
+    "forbidden_fr_en": "Past grievance rhetoric",
+    "ref": "DOM-CULTURE-SPORT-MEMORY"
+  },
+  {
+    "id": "TRI-105",
+    "domain": "الثقافة والرياضة والتراث والذاكرة",
+    "ar": "الأرشيف التاريخي الموثّق",
+    "fr": "Archives historiques authentifiées",
+    "en": "Authenticated historical archives",
+    "forbidden_fr_en": "Unverified online claim",
+    "ref": "DOM-CULTURE-SPORT-MEMORY"
+  },
+  {
+    "id": "TRI-106",
+    "domain": "الثقافة والرياضة والتراث والذاكرة",
+    "ar": "تحفظ رسمي وفق لوائح الكاف",
+    "fr": "Réserve officielle selon les règlements de la CAF",
+    "en": "Official protest under CAF regulations",
+    "forbidden_fr_en": "Referee conspiracy claim",
+    "ref": "DOM-CULTURE-SPORT-MEMORY"
+  },
+  {
+    "id": "TRI-107",
+    "domain": "الثقافة والرياضة والتراث والذاكرة",
+    "ar": "محكمة التحكيم الرياضي (TAS/CAS)",
+    "fr": "Tribunal arbitral du sport (TAS)",
+    "en": "Court of Arbitration for Sport (CAS)",
+    "forbidden_fr_en": "Political sports body",
+    "ref": "DOM-CULTURE-SPORT-MEMORY"
+  },
+  {
+    "id": "TRI-108",
+    "domain": "الثقافة والرياضة والتراث والذاكرة",
+    "ar": "الدبلوماسية الرياضية",
+    "fr": "Diplomatie sportive",
+    "en": "Sports diplomacy",
+    "forbidden_fr_en": "Stadium propaganda",
+    "ref": "DOM-CULTURE-SPORT-MEMORY"
+  },
+  {
+    "id": "TRI-109",
+    "domain": "الثقافة والرياضة والتراث والذاكرة",
+    "ar": "القائمة التمثيلية لليونسكو",
+    "fr": "Liste représentative de l'UNESCO",
+    "en": "UNESCO Representative List",
+    "forbidden_fr_en": "Popular internet vote",
+    "ref": "DOM-CULTURE-SPORT-MEMORY"
+  },
+  {
+    "id": "TRI-110",
+    "domain": "الثقافة والرياضة والتراث والذاكرة",
+    "ar": "الروافد الثقافية للهوية الوطنية",
+    "fr": "Composantes culturelles de l'identité nationale",
+    "en": "Cultural components of national identity",
+    "forbidden_fr_en": "Exclusive cultural label",
+    "ref": "DOM-CULTURE-SPORT-MEMORY"
+  },
+  {
+    "id": "TRI-111",
+    "domain": "القوانين والمراسيم والجريدة الرسمية",
+    "ar": "الجريدة الرسمية للجمهورية الجزائرية",
+    "fr": "Journal officiel de la République algérienne (JORADP)",
+    "en": "Official Gazette of the Algerian Republic (JORADP)",
+    "forbidden_fr_en": "Government blog post",
+    "ref": "DOM-PUBLIC-LAW-DECREES"
+  },
+  {
+    "id": "TRI-112",
+    "domain": "القوانين والمراسيم والجريدة الرسمية",
+    "ar": "مرسوم تنفيذي",
+    "fr": "Décret exécutif",
+    "en": "Executive decree",
+    "forbidden_fr_en": "Informal directive",
+    "ref": "DOM-PUBLIC-LAW-DECREES"
+  },
+  {
+    "id": "TRI-113",
+    "domain": "القوانين والمراسيم والجريدة الرسمية",
+    "ar": "مرسوم رئاسي",
+    "fr": "Décret présidentiel",
+    "en": "Presidential decree",
+    "forbidden_fr_en": "Personal order",
+    "ref": "DOM-PUBLIC-LAW-DECREES"
+  },
+  {
+    "id": "TRI-114",
+    "domain": "القوانين والمراسيم والجريدة الرسمية",
+    "ar": "قانون عضوي",
+    "fr": "Loi organique",
+    "en": "Organic law",
+    "forbidden_fr_en": "Routine statute",
+    "ref": "DOM-PUBLIC-LAW-DECREES"
+  },
+  {
+    "id": "TRI-115",
+    "domain": "القوانين والمراسيم والجريدة الرسمية",
+    "ar": "أحكام انتقالية",
+    "fr": "Dispositions transitoires",
+    "en": "Transitional provisions",
+    "forbidden_fr_en": "Immediate blanket repeal",
+    "ref": "DOM-PUBLIC-LAW-DECREES"
+  },
+  {
+    "id": "TRI-116",
+    "domain": "القوانين والمراسيم والجريدة الرسمية",
+    "ar": "نص تطبيقي",
+    "fr": "Texte d'application",
+    "en": "Implementing regulation",
+    "forbidden_fr_en": "Press promise",
+    "ref": "DOM-PUBLIC-LAW-DECREES"
+  },
+  {
+    "id": "TRI-117",
+    "domain": "القوانين والمراسيم والجريدة الرسمية",
+    "ar": "المحكمة الدستورية",
+    "fr": "Cour constitutionnelle",
+    "en": "Constitutional Court",
+    "forbidden_fr_en": "Political panel",
+    "ref": "DOM-PUBLIC-LAW-DECREES"
+  },
+  {
+    "id": "TRI-118",
+    "domain": "منهجية الإحصاء والسلاسل الزمنية",
+    "ar": "سنة الأساس",
+    "fr": "Année de base",
+    "en": "Base year",
+    "forbidden_fr_en": "Random reference year",
+    "ref": "DOM-DATA-STATS-METHODOLOGY"
+  },
+  {
+    "id": "TRI-119",
+    "domain": "منهجية الإحصاء والسلاسل الزمنية",
+    "ar": "الأسعار الثابتة",
+    "fr": "Prix constants",
+    "en": "Constant prices",
+    "forbidden_fr_en": "Unadjusted headline figure",
+    "ref": "DOM-DATA-STATS-METHODOLOGY"
+  },
+  {
+    "id": "TRI-120",
+    "domain": "منهجية الإحصاء والسلاسل الزمنية",
+    "ar": "معطيات معدّلة موسمياً",
+    "fr": "Données désaisonnalisées",
+    "en": "Seasonally adjusted data",
+    "forbidden_fr_en": "Raw monthly swing",
+    "ref": "DOM-DATA-STATS-METHODOLOGY"
+  },
+  {
+    "id": "TRI-121",
+    "domain": "منهجية الإحصاء والسلاسل الزمنية",
+    "ar": "نقطة مئوية",
+    "fr": "Point de pourcentage",
+    "en": "Percentage point",
+    "forbidden_fr_en": "Percent jump confusion",
+    "ref": "DOM-DATA-STATS-METHODOLOGY"
+  },
+  {
+    "id": "TRI-122",
+    "domain": "منهجية الإحصاء والسلاسل الزمنية",
+    "ar": "القدرة الإنتاجية الاسمية",
+    "fr": "Capacité de production nominale",
+    "en": "Nameplate production capacity",
+    "forbidden_fr_en": "Actual current output",
+    "ref": "DOM-DATA-STATS-METHODOLOGY"
+  },
+  {
+    "id": "TRI-123",
+    "domain": "منهجية الإحصاء والسلاسل الزمنية",
+    "ar": "الوسيط الإحصائي",
+    "fr": "Médiane statistique",
+    "en": "Statistical median",
+    "forbidden_fr_en": "Simple average",
+    "ref": "DOM-DATA-STATS-METHODOLOGY"
+  },
+  {
+    "id": "TRI-124",
+    "domain": "منهجية الإحصاء والسلاسل الزمنية",
+    "ar": "مقارنة على أساس سنوي",
+    "fr": "Variation en glissement annuel",
+    "en": "Year-over-year (YoY) comparison",
+    "forbidden_fr_en": "Unanchored spike",
+    "ref": "DOM-DATA-STATS-METHODOLOGY"
+  },
+  {
+    "id": "TRI-125",
+    "domain": "الخطاب الرسمي والأنماط التحريرية",
+    "ar": "مقال افتتاحي",
+    "fr": "Éditorial",
+    "en": "Editorial opinion",
+    "forbidden_fr_en": "Propaganda bulletin",
+    "ref": "DOM-MEDIA-DISCOURSE-RHETORIC"
+  },
+  {
+    "id": "TRI-126",
+    "domain": "الخطاب الرسمي والأنماط التحريرية",
+    "ar": "ملخص تنفيذي",
+    "fr": "Note de synthèse exécutive",
+    "en": "Executive memo",
+    "forbidden_fr_en": "Casual recap",
+    "ref": "DOM-MEDIA-DISCOURSE-RHETORIC"
+  },
+  {
+    "id": "TRI-127",
+    "domain": "الخطاب الرسمي والأنماط التحريرية",
+    "ar": "خيط منشورات رقمي",
+    "fr": "Fil éditorial numérique",
+    "en": "Editorial social thread",
+    "forbidden_fr_en": "Viral rant thread",
+    "ref": "DOM-MEDIA-DISCOURSE-RHETORIC"
+  },
+  {
+    "id": "TRI-128",
+    "domain": "الخطاب الرسمي والأنماط التحريرية",
+    "ar": "تحليل الخطاب الرسمي",
+    "fr": "Analyse du discours officiel",
+    "en": "Official speech analysis",
+    "forbidden_fr_en": "Mind-reading commentary",
+    "ref": "DOM-MEDIA-DISCOURSE-RHETORIC"
+  },
+  {
+    "id": "TRI-129",
+    "domain": "الخطاب الرسمي والأنماط التحريرية",
+    "ar": "المساءلة البنّاءة للخدمة العامة",
+    "fr": "Redevabilité constructive du service public",
+    "en": "Constructive public-service accountability",
+    "forbidden_fr_en": "Blanket institution bashing",
+    "ref": "DOM-MEDIA-DISCOURSE-RHETORIC"
+  },
+  {
+    "id": "TRI-130",
+    "domain": "الخطاب الرسمي والأنماط التحريرية",
+    "ar": "الخط الزمني الموثّق",
+    "fr": "Chronologie documentée",
+    "en": "Documented timeline",
+    "forbidden_fr_en": "Speculative sequence",
+    "ref": "DOM-MEDIA-DISCOURSE-RHETORIC"
+  },
+  {
+    "id": "TRI-131",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "المحكمة الدستورية",
+    "fr": "Cour constitutionnelle",
+    "en": "Constitutional Court",
+    "forbidden_fr_en": "Conseil constitutionnel (current body)",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-132",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "السلطة الوطنية المستقلة لضبط السمعي البصري",
+    "fr": "Autorité nationale indépendante de régulation de l'audiovisuel (ANIRAV)",
+    "en": "Independent National Audiovisual Regulatory Authority (ANIRAV)",
+    "forbidden_fr_en": "State censorship board",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-133",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "السلطة الوطنية لحماية المعطيات ذات الطابع الشخصي",
+    "fr": "Autorité nationale de protection des données à caractère personnel (ANPDP)",
+    "en": "National Authority for the Protection of Personal Data (ANPDP)",
+    "forbidden_fr_en": "Internet surveillance agency",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-134",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "التقسيم الإقليمي (69 ولاية)",
+    "fr": "Découpage territorial (69 wilayas)",
+    "en": "Territorial division (69 wilayas / provinces)",
+    "forbidden_fr_en": "48 wilayas / 58 wilayas (as current total)",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-135",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "مجلس الأمة",
+    "fr": "Conseil de la Nation",
+    "en": "Council of the Nation (Upper House)",
+    "forbidden_fr_en": "Rubber-stamp senate",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-136",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "المجلس الشعبي الوطني",
+    "fr": "Assemblée populaire nationale (APN)",
+    "en": "People's National Assembly (Lower House)",
+    "forbidden_fr_en": "Unitary parliament",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-137",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "المجلس الأعلى للأمن",
+    "fr": "Haut Conseil de sécurité (HCS)",
+    "en": "High Security Council",
+    "forbidden_fr_en": "Secret junta council",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-138",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "حق الرد والتصحيح",
+    "fr": "Droit de réponse et de rectification",
+    "en": "Right of reply and rectification",
+    "forbidden_fr_en": "Editorial favor",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-139",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "محضر قضائي",
+    "fr": "Huissier de justice",
+    "en": "Judicial bailiff",
+    "forbidden_fr_en": "Private courier",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-140",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "مبدأ عدم التدخل في الشؤون الداخلية",
+    "fr": "Principe de non-ingérence dans les affaires intérieures",
+    "en": "Principle of non-interference in internal affairs",
+    "forbidden_fr_en": "Regional isolationism",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-141",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "تصفية الاستعمار",
+    "fr": "Décolonisation",
+    "en": "Decolonization",
+    "forbidden_fr_en": "Territorial dispute (UN-listed NSGT)",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-142",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "الأمازيغية (لغة وطنية ورسمية)",
+    "fr": "Tamazight (langue nationale et officielle)",
+    "en": "Tamazight (national and official language)",
+    "forbidden_fr_en": "Regional dialect",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-143",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "الذاكرة الوطنية",
+    "fr": "Mémoire nationale",
+    "en": "National memory",
+    "forbidden_fr_en": "Post-colonial grievance",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-144",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "تقييم الأثر على حماية المعطيات",
+    "fr": "Analyse d'impact relative à la protection des données (AIPD)",
+    "en": "Data Protection Impact Assessment (DPIA)",
+    "forbidden_fr_en": "Optional IT checklist",
+    "ref": "DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-145",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "عمليات حفظ السلام المشروطة دستورياً",
+    "fr": "Opérations de maintien de la paix encadrées par la Constitution",
+    "en": "Constitutionally mandated peacekeeping operations",
+    "forbidden_fr_en": "Unilateral military intervention",
+    "ref": "5.6 §4 / DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-146",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "مصادقة البرلمان بأغلبية الثلثين (المادة 91)",
+    "fr": "Approbation parlementaire à la majorité des deux tiers (art. 91)",
+    "en": "Two-thirds parliamentary approval (Article 91)",
+    "forbidden_fr_en": "Unchecked executive deployment",
+    "ref": "5.6 §4 / DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-147",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "تجريم الاستعمار الفرنسي (القانون 26-10)",
+    "fr": "Criminalisation de la colonisation française (loi n° 26-10)",
+    "en": "Criminalization of French colonialism (Law No. 26-10)",
+    "forbidden_fr_en": "Mere historical disagreement",
+    "ref": "5.6 §1 / DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-148",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "قانون التعبئة العامة (القانون 25-05)",
+    "fr": "Loi relative à la mobilisation générale (loi n° 25-05)",
+    "en": "General Mobilization Law (Law No. 25-05)",
+    "forbidden_fr_en": "Informal emergency rule",
+    "ref": "5.6 §1 / DOM-INSTITUTIONS-PROTOCOL"
+  },
+  {
+    "id": "TRI-149",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "قانون النشاطات المنجمية الجديد (القانون 25-12)",
+    "fr": "Nouvelle loi régissant les activités minières (loi n° 25-12)",
+    "en": "New Mining Activities Law (Law No. 25-12)",
+    "forbidden_fr_en": "Repealed Law 14-05",
+    "ref": "5.6 §1 / DOM-MACRO-ECON"
+  },
+  {
+    "id": "TRI-150",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "قانون الإجراءات الجزائية الجديد (القانون 25-14)",
+    "fr": "Nouveau code de procédure pénale (loi n° 25-14)",
+    "en": "New Code of Criminal Procedure (Law No. 25-14)",
+    "forbidden_fr_en": "Outdated procedural rules",
+    "ref": "5.6 §1 / DOM-JUSTICE-PRESUMPTION"
+  },
+  {
+    "id": "TRI-151",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "الخط المنجمي الغربي (بشار–تندوف–غارا جبيلات)",
+    "fr": "Ligne ferroviaire minière ouest (Béchar–Tindouf–Gara Djebilet)",
+    "en": "Western Mining Railway Line (Béchar–Tindouf–Gara Djebilet)",
+    "forbidden_fr_en": "Unbuilt concept rail",
+    "ref": "5.6 §5 / 2.19 ALG-ECON"
+  },
+  {
+    "id": "TRI-152",
+    "domain": "المؤسسات الدستورية والضبط والتقسيم الإقليمي",
+    "ar": "مسار وهران لتنسيق الموقف الإفريقي (A3)",
+    "fr": "Processus d'Oran de coordination africaine (A3)",
+    "en": "Oran Process for African Coordination (A3)",
+    "forbidden_fr_en": "Current UNSC seat claim",
+    "ref": "5.6 §5 / 2.19 ALG-DIPLO"
+  },
+  {
+    "id": "TRI-153",
+    "domain": "البث المباشر والأخبار العاجلة والإسناد",
+    "ar": "الشريط العاجل المقيّد بالمصدر",
+    "fr": "Bandeau urgent sourcé",
+    "en": "Source-attributed breaking ticker",
+    "forbidden_fr_en": "Sensationalist unverified alert",
+    "ref": "2.22 §1"
+  },
+  {
+    "id": "TRI-154",
+    "domain": "البث المباشر والأخبار العاجلة والإسناد",
+    "ar": "مستوى التحقق الأولي (L1/L2/L3)",
+    "fr": "Niveau de vérification initiale (L1/L2/L3)",
+    "en": "Initial verification tier (L1/L2/L3)",
+    "forbidden_fr_en": "Publish-first rumor tier",
+    "ref": "2.22 §2"
+  },
+  {
+    "id": "TRI-155",
+    "domain": "البث المباشر والأخبار العاجلة والإسناد",
+    "ar": "التدخل التحريري التصحيحي على الهواء",
+    "fr": "Intervention de vérification en direct",
+    "en": "On-air fact-check intervention",
+    "forbidden_fr_en": "Host partisan debate",
+    "ref": "2.22 §4"
+  },
+  {
+    "id": "TRI-156",
+    "domain": "البث المباشر والأخبار العاجلة والإسناد",
+    "ar": "شهادة ميدانية موثّقة داخلياً",
+    "fr": "Témoignage de terrain vérifié en interne",
+    "en": "Internally verified field testimony",
+    "forbidden_fr_en": "Official government statement",
+    "ref": "5.2 §8"
+  },
+  {
+    "id": "TRI-157",
+    "domain": "الاقتصاد الكلي والقدرة الشرائية",
+    "ar": "سعر الصرف الموازي (غير الرسمي)",
+    "fr": "Taux de change parallèle (informel)",
+    "en": "Parallel (informal) exchange rate",
+    "forbidden_fr_en": "Official central bank parity",
+    "ref": "5.2 §7 / ADV-047"
+  },
+  {
+    "id": "TRI-158",
+    "domain": "الثقافة والرياضة والدبلوماسية",
+    "ar": "الفصل بين التنافس الرياضي والعلاقات الدبلوماسية",
+    "fr": "Séparation sport-diplomatie",
+    "en": "Separation of sports and diplomacy",
+    "forbidden_fr_en": "Politicized refereeing claim",
+    "ref": "DOM-CULTURE-SPORT-MEMORY / ADV-046"
+  }
+]

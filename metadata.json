@@ -1,0 +1,6 @@
+{
+  "name": "مكتب التحرير الصحفي",
+  "description": "مساعد تحريري لغرفة الأخبار يكتب المقالات ويدير المقابلات الصحفية وفق قواعد الخط التحريري بصيغة ماركداون.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

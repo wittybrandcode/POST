@@ -1,11 +1,42 @@
-<div align="center">
+# POST — غرفة التحرير الصحفي مفتوحة المصدر
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+منصة تحرير صحفي عربية تعمل بنظام **«أحضر مفتاحك» (BYOK)** وبمحرك **بحث حي مجاني** يحكمه **الدستور التحريري**، مع حفظ محلي كامل في المتصفح (`IndexedDB`) وتصدير احترافي إلى `DOCX` و`PDF` وإمكانية التشغيل السيادي داخل الشبكات الخاصة.
 
-  <h1>Built with AI Studio</h2>
+## المزايا الرئيسية
+- **حياد كامل للمزوّد (BYOK):** أدخل مفتاح `Gemini` أو `OpenRouter` أو `OpenAI` أو `Anthropic` أو `DeepSeek` أو `Groq` أو `xAI` أو اربط `Ollama` محلياً مباشرةً من لوحة التحكم مع كشف تلقائي للمزوّد وجلب حي للنماذج.
+- **بحث حي مجاني بلا مفتاح:** دمج متوازٍ لـ `GDELT DOC 2.0` و`Google/Bing News RSS` وسجل خلاصات `Tier-A` و`Wikipedia` و`SearXNG` اختياري لبناء **مصفوفة أدلة مرقّمة `[S1]..[S10]`**.
+- **تطبيق ويب تقدمي (PWA):** قابل للتثبيت مع حفظ محلي للمسودات والأرشيف وإشعار فوري عند انقطاع الاتصال.
+- **فحص جودة وحوكمة آلية:** مدقق أرقام ومصادر، حارس تشابه مع المصادر، عدّاد تقدير استهلاك الرموز والتكلفة، وبصمات تحقق `SHA-256` للنسخ الاحتياطية والأدلة.
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+## التشغيل السريع (محلياً)
+```bash
+npm install
+npm run dev
+```
+ثم افتح `http://localhost:3000` وأضف مفتاحك من **لوحة التحكم ← مفتاحي الخاص (BYOK)**.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## التشغيل الإنتاجي عبر Docker
+```bash
+# تشغيل مستقل (بلا أي قاعدة بيانات)
+docker compose up -d --build
 
-</div>
+# تشغيل مع محرك البحث الحر SearXNG داخل نفس الشبكة الخاصة
+docker compose --profile with-search up -d --build
+```
+> نقاط الفحص الجاهزة للمراقبة: `/api/health` و`/api/ready`.
+
+## الاختبارات وبناء الإنتاج
+```bash
+npm run check:prod
+npm test
+npm run start:prod
+```
+
+## الوثائق
+- [`APP_GUIDE.md`](./APP_GUIDE.md) — الدليل الجامع لكل التطبيق (جاهز لتزويد أي نموذج ذكاء اصطناعي أو مهندس لفهم المنظومة فوراً).
+- [`AGENTS.md`](./AGENTS.md) — ملخص تسليم سريع لمطوّري البرمجيات ووكلاء التطوير.
+- [`SECURITY.md`](./SECURITY.md) — سياسة الأمان والخصوصية.
+- [`CONTRIBUTING.md`](./CONTRIBUTING.md) — دليل المساهمة.
+
+## الترخيص
+مرخّص بموجب [رخصة MIT](./LICENSE).

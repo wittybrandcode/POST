@@ -1,0 +1,6 @@
+# Tauri build output & staged sidecar binaries
+target/
+gen/
+binaries/*.exe
+binaries/post-server-*
+!binaries/.gitkeep

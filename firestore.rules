@@ -1,0 +1,594 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Default-Deny Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // 2. Hardened Global Helpers
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isSignedIn()
+        && request.auth.uid == userId
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidMode(mode) {
+      return mode in [
+        'auto',
+        'article',
+        'debunk',
+        'short_video',
+        'infographic',
+        'quick_post',
+        'interview',
+        'foresight',
+        'strategic_inference',
+        'grey_zone',
+        'qa_audit',
+        'crisis_response'
+      ];
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data)
+        || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalFormat(data, field) {
+      return !(field in data)
+        || data[field] in ['clean', 'audited'];
+    }
+
+    function isOptionalBool(data, field) {
+      return !(field in data)
+        || data[field] is bool;
+    }
+
+    function isOptionalAttachmentNames(data) {
+      return !('attachmentNames' in data)
+        || (
+          data.attachmentNames is list
+          && data.attachmentNames.size() <= 5
+          && (
+            data.attachmentNames.size() == 0
+            || (data.attachmentNames[0] is string && data.attachmentNames[0].size() <= 120)
+          )
+        );
+    }
+
+    // 3. Entity Validation Blueprints (no existing()/diff() inside!)
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['ownerId', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'displayName', 'email', 'photoUrl', 'createdAt', 'updatedAt'])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && isOptionalString(data, 'displayName', 160)
+        && isOptionalString(data, 'photoUrl', 512)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArchivedSession(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'id',
+          'title',
+          'mode',
+          'messageCount',
+          'clientCreatedAt',
+          'clientUpdatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'id',
+          'title',
+          'mode',
+          'angle',
+          'customAngle',
+          'articleFormat',
+          'messageCount',
+          'lastPreview',
+          'clientCreatedAt',
+          'clientUpdatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.id is string
+        && data.id == sessionId
+        && isValidId(data.id)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 240
+        && data.mode is string
+        && isValidMode(data.mode)
+        && isOptionalString(data, 'angle', 64)
+        && isOptionalString(data, 'customAngle', 300)
+        && isOptionalFormat(data, 'articleFormat')
+        && data.messageCount is int
+        && data.messageCount >= 0
+        && data.messageCount <= 5000
+        && isOptionalString(data, 'lastPreview', 320)
+        && data.clientCreatedAt is int
+        && data.clientCreatedAt >= 0
+        && data.clientUpdatedAt is int
+        && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidArchivedMessage(data, userId, sessionId, messageId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'id',
+          'sessionId',
+          'role',
+          'text',
+          'clientCreatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'id',
+          'sessionId',
+          'role',
+          'text',
+          'mode',
+          'angle',
+          'customAngle',
+          'articleFormat',
+          'provider',
+          'model',
+          'webSearchEnabled',
+          'error',
+          'attachmentNames',
+          'clientCreatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.id is string
+        && data.id == messageId
+        && isValidId(data.id)
+        && data.sessionId is string
+        && data.sessionId == sessionId
+        && isValidId(data.sessionId)
+        && data.role is string
+        && data.role in ['user', 'model']
+        && data.text is string
+        && data.text.size() <= 200000
+        && isOptionalString(data, 'mode', 64)
+        && isOptionalString(data, 'angle', 64)
+        && isOptionalString(data, 'customAngle', 300)
+        && isOptionalFormat(data, 'articleFormat')
+        && isOptionalString(data, 'provider', 64)
+        && isOptionalString(data, 'model', 128)
+        && isOptionalBool(data, 'webSearchEnabled')
+        && isOptionalString(data, 'error', 1000)
+        && isOptionalAttachmentNames(data)
+        && data.clientCreatedAt is int
+        && data.clientCreatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLayerId(layerId) {
+      return layerId in [
+        '05_legal',
+        '02_editorial',
+        '03_operational',
+        '01_strategic',
+        '00_governance',
+        '07_brand',
+        '04_visual',
+        '06_analytical',
+        'custom'
+      ];
+    }
+
+    function isValidRulesState(data, userId, stateId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'id',
+          'disabledRuleIds',
+          'clientUpdatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'id',
+          'disabledRuleIds',
+          'clientUpdatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.id is string
+        && data.id == stateId
+        && data.id == 'default'
+        && data.disabledRuleIds is list
+        && data.disabledRuleIds.size() <= 200
+        && (
+          data.disabledRuleIds.size() == 0
+          || (data.disabledRuleIds[0] is string && data.disabledRuleIds[0].size() <= 128)
+        )
+        && data.clientUpdatedAt is int
+        && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCustomRuleDoc(data, userId, ruleId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'id',
+          'originalRuleId',
+          'filename',
+          'layerId',
+          'title',
+          'content',
+          'enabled',
+          'clientUpdatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'id',
+          'originalRuleId',
+          'filename',
+          'relativePath',
+          'layerId',
+          'layerLabel',
+          'priority',
+          'title',
+          'content',
+          'enabled',
+          'clientUpdatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.id is string
+        && data.id == ruleId
+        && isValidId(data.id)
+        && data.originalRuleId is string
+        && data.originalRuleId.size() >= 1
+        && data.originalRuleId.size() <= 160
+        && data.filename is string
+        && data.filename.size() >= 1
+        && data.filename.size() <= 160
+        && isOptionalString(data, 'relativePath', 240)
+        && data.layerId is string
+        && isValidLayerId(data.layerId)
+        && isOptionalString(data, 'layerLabel', 120)
+        && (!('priority' in data) || data.priority is int)
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 240
+        && data.content is string
+        && data.content.size() <= 120000
+        && data.enabled is bool
+        && data.clientUpdatedAt is int
+        && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidEditedRuleDoc(data, userId, ruleId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'id',
+          'originalRuleId',
+          'content',
+          'clientUpdatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'id',
+          'originalRuleId',
+          'content',
+          'clientUpdatedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.id is string
+        && data.id == ruleId
+        && isValidId(data.id)
+        && data.originalRuleId is string
+        && data.originalRuleId.size() >= 1
+        && data.originalRuleId.size() <= 160
+        && data.content is string
+        && data.content.size() <= 120000
+        && data.clientUpdatedAt is int
+        && data.clientUpdatedAt >= 0
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // 4. Private User Profile (PII isolated: owner-only get, no list)
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'updatedAt']);
+
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId);
+
+      // 5. Archived Editorial Sessions (owner-only, Master Gate checks user profile)
+      match /sessions/{sessionId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(sessionId);
+        allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidArchivedSession(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isValidArchivedSession(incoming(), userId, sessionId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().clientCreatedAt == existing().clientCreatedAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'mode',
+            'angle',
+            'customAngle',
+            'articleFormat',
+            'messageCount',
+            'lastPreview',
+            'clientUpdatedAt',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && existing().ownerId == request.auth.uid;
+
+        // 6. Archived Session Messages (owner-only, Master Gate checks parent session)
+        match /messages/{messageId} {
+          allow get: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(sessionId)
+            && isValidId(messageId);
+          allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+          allow create: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(sessionId)
+            && isValidId(messageId)
+            && isValidArchivedMessage(incoming(), userId, sessionId, messageId)
+            && incoming().createdAt == request.time
+            && incoming().updatedAt == request.time
+            && exists(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId))
+            && get(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)).data.ownerId == request.auth.uid;
+
+          allow update: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(sessionId)
+            && isValidId(messageId)
+            && isValidArchivedMessage(incoming(), userId, sessionId, messageId)
+            && incoming().ownerId == existing().ownerId
+            && incoming().id == existing().id
+            && incoming().sessionId == existing().sessionId
+            && incoming().role == existing().role
+            && incoming().createdAt == existing().createdAt
+            && incoming().clientCreatedAt == existing().clientCreatedAt
+            && incoming().updatedAt == request.time
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'text',
+              'mode',
+              'angle',
+              'customAngle',
+              'articleFormat',
+              'provider',
+              'model',
+              'webSearchEnabled',
+              'error',
+              'attachmentNames',
+              'updatedAt'
+            ])
+            && exists(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId))
+            && get(/databases/$(database)/documents/users/$(userId)/sessions/$(sessionId)).data.ownerId == request.auth.uid;
+
+          allow delete: if isVerifiedOwner(userId)
+            && isValidId(userId)
+            && isValidId(sessionId)
+            && isValidId(messageId)
+            && existing().ownerId == request.auth.uid;
+        }
+      }
+
+      // 7. Disabled Rule IDs State (owner-only, Master Gate checks user profile)
+      match /rules_state/{stateId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && stateId == 'default';
+        allow list: if false;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && stateId == 'default'
+          && isValidRulesState(incoming(), userId, stateId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && stateId == 'default'
+          && isValidRulesState(incoming(), userId, stateId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'disabledRuleIds',
+            'clientUpdatedAt',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && stateId == 'default'
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // 8. Custom Editorial Rules (owner-only, Master Gate checks user profile)
+      match /custom_rules/{ruleId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(ruleId);
+        allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ruleId)
+          && isValidCustomRuleDoc(incoming(), userId, ruleId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ruleId)
+          && isValidCustomRuleDoc(incoming(), userId, ruleId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().originalRuleId == existing().originalRuleId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'filename',
+            'relativePath',
+            'layerId',
+            'layerLabel',
+            'priority',
+            'title',
+            'content',
+            'enabled',
+            'clientUpdatedAt',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ruleId)
+          && existing().ownerId == request.auth.uid;
+      }
+
+      // 9. Edited Base Constitution Overrides (owner-only, Master Gate checks user profile)
+      match /edited_rules/{ruleId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(ruleId);
+        allow list: if isVerifiedOwner(userId) && resource.data.ownerId == request.auth.uid;
+
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ruleId)
+          && isValidEditedRuleDoc(incoming(), userId, ruleId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ruleId)
+          && isValidEditedRuleDoc(incoming(), userId, ruleId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().id == existing().id
+          && incoming().originalRuleId == existing().originalRuleId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'content',
+            'clientUpdatedAt',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId))
+          && get(/databases/$(database)/documents/users/$(userId)).data.ownerId == request.auth.uid;
+
+        allow delete: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(ruleId)
+          && existing().ownerId == request.auth.uid;
+      }
+    }
+  }
+}

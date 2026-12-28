@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ar" dir="rtl" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>POST — غرفة التحرير الصحفي</title>
+    <meta name="description" content="منصة POST للتحرير الصحفي وإنتاج المقالات والتقارير والتحقيقات وإدارة المقابلات بصيغة احترافية." />
+    <meta property="og:title" content="POST — غرفة التحرير الصحفي" />
+    <meta property="og:description" content="منصة POST للتحرير الصحفي وإنتاج المقالات والتقارير والتحقيقات وإدارة المقابلات بصيغة احترافية." />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#18181B" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="POST" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <script>
+      try {
+        if (window.localStorage.getItem('post_ui_theme_v1') === 'light') {
+          document.documentElement.classList.remove('dark');
+        } else {
+          document.documentElement.classList.add('dark');
+        }
+      } catch (e) {}
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body class="bg-[#F6F6F5] dark:bg-[#18181B] text-[#18181B] dark:text-[#FFFFFF] antialiased selection:bg-[#F40009]/20 dark:selection:bg-[#F40009]/35 selection:text-[#18181B] dark:selection:text-[#FFFFFF]">
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
+

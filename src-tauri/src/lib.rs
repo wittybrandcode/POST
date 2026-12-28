@@ -1,0 +1,290 @@
+use serde::Serialize;
+use std::fs;
+use std::net::TcpListener;
+use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
+use std::time::UNIX_EPOCH;
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri_plugin_dialog::DialogExt;
+use tauri_plugin_shell::process::{CommandChild, CommandEvent};
+use tauri_plugin_shell::ShellExt;
+
+#[derive(Default)]
+struct SidecarState {
+    child: Mutex<Option<CommandChild>>,
+    base_url: Mutex<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FileStatDto {
+    size: u64,
+    modified_at: u64,
+}
+
+fn pick_ephemeral_port() -> Result<u16, String> {
+    let listener = TcpListener::bind("127.0.0.1:0")
+        .map_err(|e| format!("Failed to reserve loopback port: {e}"))?;
+    let port = listener
+        .local_addr()
+        .map_err(|e| format!("Failed to read reserved port: {e}"))?
+        .port();
+    drop(listener);
+    Ok(port)
+}
+
+fn ensure_safe_workspace_path(raw: &str, allow_dir: bool) -> Result<PathBuf, String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("المسار فارغ.".to_string());
+    }
+    let path = PathBuf::from(trimmed);
+    if !path.is_absolute() {
+        return Err("يجب استخدام مسار مطلق صالح.".to_string());
+    }
+    if path.components().any(|c| matches!(c, Component::ParentDir)) {
+        return Err("تم رفض المسار لأنه يحتوي على تنقّل غير آمن (..).".to_string());
+    }
+    if !allow_dir {
+        let lower = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default()
+            .to_lowercase();
+        let allowed = lower.ends_with(".post.json")
+            || lower.ends_with(".post.json.tmp")
+            || lower.ends_with(".json")
+            || lower.ends_with(".json.tmp");
+        if !allowed {
+            return Err("يُسمح فقط بملفات الأرشيف بصيغة .post.json أو .json.".to_string());
+        }
+    }
+    Ok(path)
+}
+
+fn stop_sidecar(app: &AppHandle) {
+    if let Some(state) = app.try_state::<SidecarState>() {
+        if let Ok(mut guard) = state.child.lock() {
+            if let Some(child) = guard.take() {
+                let _ = child.kill();
+            }
+        }
+    }
+}
+
+fn spawn_sidecar(app: &AppHandle) -> Result<String, String> {
+    let port = pick_ephemeral_port()?;
+    let base_url = format!("http://127.0.0.1:{port}");
+    let resource_dir = app
+        .path()
+        .resource_dir()
+        .map_err(|e| format!("Failed to resolve resource_dir: {e}"))?;
+
+    let sidecar_cmd = app
+        .shell()
+        .sidecar("post-server")
+        .map_err(|e| format!("Failed to locate post-server sidecar: {e}"))?
+        .env("NODE_ENV", "production")
+        .env("HOST", "127.0.0.1")
+        .env("PORT", port.to_string())
+        .env("POST_DESKTOP_MODE", "true")
+        .env("POST_RESOURCES_DIR", resource_dir.to_string_lossy().to_string())
+        .env("ALLOW_LOCAL_LLM", "true");
+
+    let (mut rx, child) = sidecar_cmd
+        .spawn()
+        .map_err(|e| format!("Failed to spawn post-server sidecar: {e}"))?;
+
+    if let Some(state) = app.try_state::<SidecarState>() {
+        if let Ok(mut child_guard) = state.child.lock() {
+            *child_guard = Some(child);
+        }
+        if let Ok(mut url_guard) = state.base_url.lock() {
+            *url_guard = base_url.clone();
+        }
+    }
+
+    let app_handle = app.clone();
+    tauri::async_runtime::spawn(async move {
+        while let Some(event) = rx.recv().await {
+            if let CommandEvent::Stdout(line_bytes) = event {
+                let line = String::from_utf8_lossy(&line_bytes);
+                if let Some(idx) = line.find("POST_SIDECAR_READY:") {
+                    let payload = &line[idx + "POST_SIDECAR_READY:".len()..];
+                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(payload.trim()) {
+                        if let (Some(h), Some(p)) = (json.get("host").and_then(|v| v.as_str()), json.get("port").and_then(|v| v.as_u64())) {
+                            let resolved = format!("http://{h}:{p}");
+                            if let Some(state) = app_handle.try_state::<SidecarState>() {
+                                if let Ok(mut url_guard) = state.base_url.lock() {
+                                    *url_guard = resolved;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    });
+
+    Ok(base_url)
+}
+
+#[tauri::command]
+fn get_sidecar_base_url(state: tauri::State<'_, SidecarState>) -> String {
+    state
+        .base_url
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn post_pick_save_path(
+    app: AppHandle,
+    suggested_name: String,
+) -> Result<Option<String>, String> {
+    let clean_name = Path::new(&suggested_name)
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("post-archive.post.json")
+        .to_string();
+
+    let picked = app
+        .dialog()
+        .file()
+        .set_file_name(clean_name)
+        .add_filter("POST Archive", &["post.json", "json"])
+        .blocking_save_file();
+
+    Ok(picked.map(|fp| fp.to_string()))
+}
+
+#[tauri::command]
+async fn post_pick_open_path(app: AppHandle) -> Result<Option<String>, String> {
+    let picked = app
+        .dialog()
+        .file()
+        .add_filter("POST Archive", &["post.json", "json"])
+        .blocking_pick_file();
+
+    Ok(picked.map(|fp| fp.to_string()))
+}
+
+#[tauri::command]
+fn post_fs_exists(path: String) -> Result<bool, String> {
+    let safe = ensure_safe_workspace_path(&path, true)?;
+    Ok(safe.exists())
+}
+
+#[tauri::command]
+fn post_fs_stat(path: String) -> Result<FileStatDto, String> {
+    let safe = ensure_safe_workspace_path(&path, true)?;
+    let meta = fs::metadata(&safe).map_err(|e| format!("تعذر قراءة بيانات الملف: {e}"))?;
+    let modified_at = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0);
+    Ok(FileStatDto {
+        size: meta.len(),
+        modified_at,
+    })
+}
+
+#[tauri::command]
+fn post_fs_read_text(path: String) -> Result<String, String> {
+    let safe = ensure_safe_workspace_path(&path, false)?;
+    fs::read_to_string(&safe).map_err(|e| format!("تعذر قراءة الملف: {e}"))
+}
+
+#[tauri::command]
+fn post_fs_write_text(path: String, content: String) -> Result<(), String> {
+    let safe = ensure_safe_workspace_path(&path, false)?;
+    if let Some(parent) = safe.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("تعذر إنشاء المجلد: {e}"))?;
+    }
+    fs::write(&safe, content.as_bytes()).map_err(|e| format!("تعذر كتابة الملف: {e}"))
+}
+
+#[tauri::command]
+fn post_fs_rename(from_path: String, to_path: String) -> Result<(), String> {
+    let src = ensure_safe_workspace_path(&from_path, false)?;
+    let dst = ensure_safe_workspace_path(&to_path, false)?;
+    fs::rename(&src, &dst).map_err(|e| format!("تعذر استبدال الملف ذرّياً: {e}"))
+}
+
+#[tauri::command]
+fn post_fs_mkdir(path: String) -> Result<(), String> {
+    let safe = ensure_safe_workspace_path(&path, true)?;
+    fs::create_dir_all(&safe).map_err(|e| format!("تعذر إنشاء المجلد: {e}"))
+}
+
+#[tauri::command]
+fn post_fs_read_dir(path: String) -> Result<Vec<String>, String> {
+    let safe = ensure_safe_workspace_path(&path, true)?;
+    if !safe.exists() {
+        return Ok(Vec::new());
+    }
+    let mut names = Vec::new();
+    let entries = fs::read_dir(&safe).map_err(|e| format!("تعذر قراءة المجلد: {e}"))?;
+    for entry in entries.flatten() {
+        if let Some(name) = entry.file_name().to_str() {
+            names.push(name.to_string());
+        }
+    }
+    Ok(names)
+}
+
+#[tauri::command]
+fn post_fs_remove(path: String) -> Result<(), String> {
+    let safe = ensure_safe_workspace_path(&path, false)?;
+    if safe.exists() {
+        fs::remove_file(&safe).map_err(|e| format!("تعذر حذف الملف: {e}"))?;
+    }
+    Ok(())
+}
+
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
+pub fn run() {
+    let app = tauri::Builder::default()
+        .manage(SidecarState::default())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_shell::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .invoke_handler(tauri::generate_handler![
+            get_sidecar_base_url,
+            post_pick_save_path,
+            post_pick_open_path,
+            post_fs_exists,
+            post_fs_stat,
+            post_fs_read_text,
+            post_fs_write_text,
+            post_fs_rename,
+            post_fs_mkdir,
+            post_fs_read_dir,
+            post_fs_remove,
+        ])
+        .setup(|app| {
+            let base_url = spawn_sidecar(app.handle())?;
+            if let Some(window) = app.get_webview_window("main") {
+                let script = format!("window.__POST_API_BASE__ = {:?};", base_url);
+                let _ = window.eval(&script);
+            }
+            Ok(())
+        })
+        .on_window_event(|window, event| {
+            if matches!(event, WindowEvent::Destroyed) {
+                stop_sidecar(window.app_handle());
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building POST desktop application");
+
+    app.run(|app_handle, event| {
+        if matches!(event, RunEvent::Exit) {
+            stop_sidecar(app_handle);
+        }
+    });
+}

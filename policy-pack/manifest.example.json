@@ -1,0 +1,29 @@
+{
+  "packId": "default-newsroom-pack",
+  "version": "1.0.0",
+  "organizationName": "غرفة التحرير النموذجية",
+  "brandShortName": "POST",
+  "accentHex": "#F40009",
+  "defaultLanguage": "ar",
+  "constitutionDir": "ALGERIA_EDITORIAL_LINE",
+  "lexiconDir": "editorial-lexicon",
+  "requireHumanApprovalBeforePublish": true,
+  "tierASources": [
+    {
+      "id": "un-news",
+      "label": "أخبار الأمم المتحدة",
+      "host": "news.un.org",
+      "rssUrl": "https://news.un.org/feed/subscribe/ar/news/all/rss.xml"
+    },
+    {
+      "id": "worldbank",
+      "label": "البنك الدولي",
+      "host": "worldbank.org"
+    },
+    {
+      "id": "imf",
+      "label": "صندوق النقد الدولي",
+      "host": "imf.org"
+    }
+  ]
+}
