@@ -15,5 +15,10 @@ export {
   StudioBackdrop,
   useStudioBackdrop,
 } from '../../components/studio-backdrop';
+export { AppUpdaterProvider, useAppUpdater } from '../../hooks/useAppUpdater';
+export {
+  UpdateNotificationBar,
+  UpdatePromptDialog,
+} from '../../components/UpdatePromptDialog';
 export * from '../../utils/workspaceLayout';
 export * from '../../utils/accessGate';

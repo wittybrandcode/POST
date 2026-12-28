@@ -19,6 +19,8 @@
     "eval:constitution": "npx --yes tsx scripts/eval-constitution.mjs",
     "check:bundle": "node scripts/check-bundle-budget.mjs",
     "check:version-sync": "node scripts/check-version-sync.mjs",
+    "version:bump": "node scripts/bump-version.mjs",
+    "check:release-ready": "node scripts/check-version-sync.mjs && node scripts/check-release-ready.mjs",
     "build:desktop:sidecar": "npm run build:server && node scripts/stage-desktop-sidecar.mjs",
     "check:prod": "npm run compile:policy && npm run validate:constitution && npm run eval:constitution && npm run lint && npm run lint:rules && npm run build && npm run build:server && npm run check:bundle"
   },

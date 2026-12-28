@@ -14,9 +14,12 @@ import {
   useSessions,
 } from './features/editor';
 import {
+  AppUpdaterProvider,
   BackdropAttribution,
   BackdropControlsBar,
   StudioBackdrop,
+  UpdateNotificationBar,
+  UpdatePromptDialog,
   WorkspaceBanners,
   WorkspaceUIProvider,
   useStudioBackdrop,
@@ -134,6 +137,8 @@ function WorkspaceShell() {
             <LazyWorkspaceHeader />
           </React.Suspense>
         )}
+
+        <UpdateNotificationBar />
 
         <WorkspaceBanners
           isBlockedByOtherSession={
@@ -525,7 +530,22 @@ function WorkspaceShell() {
         sessionTitle={sessionsCtx.stream.activeJob?.sessionTitle}
         onDismiss={sessionsCtx.dismissOverlay}
       />
+
+      <UpdatePromptDialog />
     </div>
+  );
+}
+
+function AppWithUpdater() {
+  const sessionsCtx = useSessions();
+  const handleBeforeRestart = React.useCallback(async () => {
+    await sessionsCtx.workspaceStorage.flushPendingSave();
+  }, [sessionsCtx.workspaceStorage]);
+
+  return (
+    <AppUpdaterProvider onBeforeRestart={handleBeforeRestart}>
+      <WorkspaceShell />
+    </AppUpdaterProvider>
   );
 }
 
@@ -534,7 +554,7 @@ export default function App() {
     <WorkspaceUIProvider>
       <RulesProvider>
         <SessionsProvider>
-          <WorkspaceShell />
+          <AppWithUpdater />
         </SessionsProvider>
       </RulesProvider>
     </WorkspaceUIProvider>

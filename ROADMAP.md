@@ -290,5 +290,6 @@ https://github.com/<OWNER>/<REPO>/releases/latest/download/latest.json
 ## 8. الخطوة التالية المباشرة
 
 - [x] **تم تنفيذ المرحلة 1** داخل المستودع (`src/utils/workspace-storage/*` + `WorkspaceStorageCard.tsx` + `sidebar-storage-badge`).
-- [x] **تم تجهيز المرحلة 2 داخل المستودع** (`src-tauri/` + `server/desktopEnv.ts` + `src/utils/apiBase.ts` + `tauriBridgeRuntime.ts` + `scripts/stage-desktop-sidecar.mjs` + `scripts/check-version-sync.mjs` + **`272/272`** اختباراً ناجحاً). يتبقّى التشغيل الفعلي لـ `.exe` على بيئة Windows / GitHub Actions (`windows-latest`).
-- [ ] **الخطوة التالية:** **المرحلة 3** (`.github/workflows/release-desktop.yml`) ثم **المرحلة 4** (تحديث آلي موقّع عبر `tauri-plugin-updater`).
+- [x] **تم تجهيز المرحلة 2 داخل المستودع** (`src-tauri/` + `server/desktopEnv.ts` + `src/utils/apiBase.ts` + `tauriBridgeRuntime.ts` + `scripts/stage-desktop-sidecar.mjs` + `scripts/check-version-sync.mjs`).
+- [x] **تم تجهيز المرحلة 3 داخل المستودع** (`.github/workflows/release-desktop.yml` + `scripts/bump-version.mjs` + `scripts/check-release-ready.mjs` + `RELEASE.md`). يتبقّى دفع وسم فعلي إلى GitHub لتشغيل أول بناء `windows-latest`.
+- [x] **تم تنفيذ المرحلة 4 داخل المستودع** (`src-tauri/src/lib.rs` `post_check_update`/`post_install_update` + `src/utils/appUpdater.ts` + `src/hooks/useAppUpdater.tsx` + `UpdateCheckerCard.tsx` + `UpdatePromptDialog.tsx`). يتبقّى توليد مفتاح التوقيع وإضافة `TAURI_SIGNING_PRIVATE_KEY` لاختبار ترقية فعلية على Windows.

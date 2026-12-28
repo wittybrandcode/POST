@@ -2,6 +2,7 @@ import React from 'react';
 import { BookOpen, Globe2, Layers, ShieldCheck, X } from 'lucide-react';
 import { APP_RELEASE_LABEL } from '../constants/version';
 import { PostLogo } from './PostLogo';
+import { UpdateCheckerCard } from './UpdateCheckerCard';
 
 interface AboutProjectModalProps {
   open: boolean;
@@ -148,17 +149,20 @@ export function AboutProjectModal({ open, onClose }: AboutProjectModalProps) {
 
         {/* Footer */}
         <div className="px-5 py-3 bg-[#F6F6F5] dark:bg-[#18181B] border-t border-[#E4E4E2] dark:border-[#2C2C33] flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <span className="text-[10.5px] font-semibold text-[#71717A] dark:text-[#A1A1AA]">
-            اختصارات سريعة:{' '}
-            <span dir="ltr" className="font-mono text-[#18181B] dark:text-white">
-              Ctrl+K
-            </span>{' '}
-            للأنماط ·{' '}
-            <span dir="ltr" className="font-mono text-[#18181B] dark:text-white">
-              Ctrl+F
-            </span>{' '}
-            للبحث
-          </span>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-[10.5px] font-semibold text-[#71717A] dark:text-[#A1A1AA]">
+              اختصارات سريعة:{' '}
+              <span dir="ltr" className="font-mono text-[#18181B] dark:text-white">
+                Ctrl+K
+              </span>{' '}
+              للأنماط ·{' '}
+              <span dir="ltr" className="font-mono text-[#18181B] dark:text-white">
+                Ctrl+F
+              </span>{' '}
+              للبحث
+            </span>
+            <UpdateCheckerCard variant="compact" />
+          </div>
 
           <button
             type="button"

@@ -2,12 +2,14 @@ use serde::Serialize;
 use std::fs;
 use std::net::TcpListener;
 use std::path::{Component, Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::UNIX_EPOCH;
-use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_shell::process::{CommandChild, CommandEvent};
 use tauri_plugin_shell::ShellExt;
+use tauri_plugin_updater::UpdaterExt;
 
 #[derive(Default)]
 struct SidecarState {
@@ -20,6 +22,31 @@ struct SidecarState {
 struct FileStatDto {
     size: u64,
     modified_at: u64,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateInfoDto {
+    version: String,
+    current_version: String,
+    date: Option<String>,
+    body: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateCheckDto {
+    status: String,
+    current_version: String,
+    update: Option<UpdateInfoDto>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UpdateProgressDto {
+    phase: String,
+    downloaded_bytes: u64,
+    total_bytes: Option<u64>,
 }
 
 fn pick_ephemeral_port() -> Result<u16, String> {
@@ -245,6 +272,135 @@ fn post_fs_remove(path: String) -> Result<(), String> {
     Ok(())
 }
 
+fn is_updater_configured(app: &AppHandle) -> bool {
+    let Some(cfg) = app.config().plugins.0.get("updater") else {
+        return false;
+    };
+    let pubkey = cfg
+        .get("pubkey")
+        .and_then(|v| v.as_str())
+        .unwrap_or("")
+        .trim();
+    if pubkey.is_empty() {
+        return false;
+    }
+    cfg.get("endpoints")
+        .and_then(|v| v.as_array())
+        .map(|arr| {
+            arr.iter().any(|item| {
+                item.as_str()
+                    .map(|s| {
+                        let clean = s.trim();
+                        clean.starts_with("https://") && !clean.contains("OWNER/REPO")
+                    })
+                    .unwrap_or(false)
+            })
+        })
+        .unwrap_or(false)
+}
+
+#[tauri::command]
+async fn post_check_update(app: AppHandle) -> Result<UpdateCheckDto, String> {
+    let current_version = app.package_info().version.to_string();
+    if !is_updater_configured(&app) {
+        return Ok(UpdateCheckDto {
+            status: "unconfigured".to_string(),
+            current_version,
+            update: None,
+        });
+    }
+
+    let updater = app
+        .updater()
+        .map_err(|e| format!("تعذر تهيئة نظام التحديث: {e}"))?;
+
+    let maybe_update = updater
+        .check()
+        .await
+        .map_err(|e| format!("تعذر التحقق من التحديثات: {e}"))?;
+
+    match maybe_update {
+        Some(update) => Ok(UpdateCheckDto {
+            status: "available".to_string(),
+            current_version,
+            update: Some(UpdateInfoDto {
+                version: update.version,
+                current_version: update.current_version,
+                date: update.date.map(|d| d.to_string()),
+                body: update.body,
+            }),
+        }),
+        None => Ok(UpdateCheckDto {
+            status: "up_to_date".to_string(),
+            current_version,
+            update: None,
+        }),
+    }
+}
+
+#[tauri::command]
+async fn post_install_update(app: AppHandle) -> Result<(), String> {
+    if !is_updater_configured(&app) {
+        return Err("التوقيع الرقمي للتحديثات غير مُعدّ بعد.".to_string());
+    }
+
+    let updater = app
+        .updater()
+        .map_err(|e| format!("تعذر تهيئة نظام التحديث: {e}"))?;
+
+    let Some(update) = updater
+        .check()
+        .await
+        .map_err(|e| format!("تعذر جلب بيانات التحديث: {e}"))?
+    else {
+        return Err("لا يوجد تحديث متاح حالياً.".to_string());
+    };
+
+    let downloaded = Arc::new(AtomicU64::new(0));
+    let app_for_chunk = app.clone();
+    let app_for_finish = app.clone();
+
+    update
+        .download_and_install(
+            move |chunk_length, content_length| {
+                let total = downloaded.fetch_add(chunk_length as u64, Ordering::Relaxed)
+                    + chunk_length as u64;
+                let _ = app_for_chunk.emit(
+                    "post-update-progress",
+                    UpdateProgressDto {
+                        phase: "downloading".to_string(),
+                        downloaded_bytes: total,
+                        total_bytes: content_length,
+                    },
+                );
+            },
+            move || {
+                let _ = app_for_finish.emit(
+                    "post-update-progress",
+                    UpdateProgressDto {
+                        phase: "installing".to_string(),
+                        downloaded_bytes: 0,
+                        total_bytes: None,
+                    },
+                );
+            },
+        )
+        .await
+        .map_err(|e| format!("فشل تنزيل التحديث أو التحقق من توقيعه الرقمي: {e}"))?;
+
+    let _ = app.emit(
+        "post-update-progress",
+        UpdateProgressDto {
+            phase: "restarting".to_string(),
+            downloaded_bytes: 0,
+            total_bytes: None,
+        },
+    );
+
+    stop_sidecar(&app);
+    app.restart();
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -265,6 +421,8 @@ pub fn run() {
             post_fs_mkdir,
             post_fs_read_dir,
             post_fs_remove,
+            post_check_update,
+            post_install_update,
         ])
         .setup(|app| {
             let base_url = spawn_sidecar(app.handle())?;

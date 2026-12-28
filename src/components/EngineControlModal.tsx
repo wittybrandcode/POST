@@ -44,6 +44,7 @@ import { EnvKeysGuideTab } from './engine-control/EnvKeysGuideTab';
 import { ByokCryptoVaultSection } from './engine-control/ByokCryptoVaultSection';
 import { DriveSyncCard } from './engine-control/DriveSyncCard';
 import { WorkspaceStorageCard } from './engine-control/WorkspaceStorageCard';
+import { UpdateCheckerCard } from './UpdateCheckerCard';
 
 interface EngineControlModalProps {
   open: boolean;
@@ -876,6 +877,7 @@ export function EngineControlModal({
                     </div>
                   )}
 
+                  <UpdateCheckerCard variant="card" />
                   <PWAInstallButton />
                 </div>
               </div>
