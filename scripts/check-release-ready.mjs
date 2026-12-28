@@ -55,6 +55,7 @@ if (fs.existsSync(wfPath)) {
   for (const needle of [
     'windows-latest',
     'oven-sh/setup-bun@v2',
+    'branches:',
     'tauri-apps/tauri-action@v0',
     'TAURI_SIGNING_PRIVATE_KEY',
     'scripts/check-version-sync.mjs',
