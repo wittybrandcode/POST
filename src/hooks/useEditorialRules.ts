@@ -40,22 +40,35 @@ export function useEditorialRules({ onQuotaWarning }: UseEditorialRulesOptions =
 
   React.useEffect(() => {
     let cancelled = false;
+    const isDesktop =
+      typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+    const retryDelays = isDesktop ? [450, 900, 1500, 2200, 3000] : [];
+
     const fetchEditorialRules = async () => {
-      try {
-        const res = await fetch(resolveApiUrl('/api/editorial/rules'));
-        if (!res.ok) {
-          throw new Error('Failed to load editorial rules');
+      for (let attempt = 0; attempt <= retryDelays.length; attempt += 1) {
+        if (cancelled) return;
+        try {
+          const res = await fetch(resolveApiUrl('/api/editorial/rules'));
+          if (!res.ok) {
+            throw new Error('Failed to load editorial rules');
+          }
+          const data = (await res.json()) as { rules?: EditorialRuleFile[] };
+          if (!cancelled && Array.isArray(data.rules)) {
+            setBaseRules(data.rules);
+            setRulesLoading(false);
+            return;
+          }
+        } catch {
+          if (attempt < retryDelays.length) {
+            await new Promise((resolve) =>
+              setTimeout(resolve, retryDelays[attempt]),
+            );
+            continue;
+          }
         }
-        const data = (await res.json()) as { rules?: EditorialRuleFile[] };
-        if (!cancelled && Array.isArray(data.rules)) {
-          setBaseRules(data.rules);
-        }
-      } catch {
-        // Keep baseRules empty if unreachable; customRules remain usable
-      } finally {
-        if (!cancelled) {
-          setRulesLoading(false);
-        }
+      }
+      if (!cancelled) {
+        setRulesLoading(false);
       }
     };
     void fetchEditorialRules();

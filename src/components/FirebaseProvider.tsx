@@ -2,22 +2,26 @@ import React from 'react';
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
+  signInWithCredential,
   signInWithPopup,
   signOut,
   type User,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../firebase';
 import { isDesktopRuntime } from '../utils/apiBase';
+import { runDesktopGoogleBrowserAuth } from '../utils/desktopGoogleAuth';
 import { formatFirebaseAuthErrorAr } from '../utils/firebaseAuthError';
 
 export interface FirebaseAuthContextValue {
   user: User | null;
   authReady: boolean;
   signingIn: boolean;
+  desktopAuthPending: boolean;
   authError: string | null;
   /** Short-lived Google Drive OAuth access token kept strictly in JS memory. */
   driveAccessToken: string | null;
   signInWithGoogle: () => Promise<string | null>;
+  cancelDesktopSignIn: () => void;
   clearDriveToken: () => void;
   signOutUser: () => Promise<void>;
   clearAuthError: () => void;
@@ -38,10 +42,12 @@ export function FirebaseProvider({
   const [user, setUser] = React.useState<User | null>(null);
   const [authReady, setAuthReady] = React.useState(false);
   const [signingIn, setSigningIn] = React.useState(false);
+  const [desktopAuthPending, setDesktopAuthPending] = React.useState(false);
   const [authError, setAuthError] = React.useState<string | null>(null);
   const [driveAccessToken, setDriveAccessToken] = React.useState<string | null>(
     inMemoryDriveToken,
   );
+  const desktopAbortRef = React.useRef<AbortController | null>(null);
 
   React.useEffect(() => {
     const unsubscribe = onAuthStateChanged(
@@ -61,23 +67,73 @@ export function FirebaseProvider({
         setAuthReady(true);
       },
     );
-    return unsubscribe;
+    return () => {
+      desktopAbortRef.current?.abort();
+      unsubscribe();
+    };
+  }, []);
+
+  const cancelDesktopSignIn = React.useCallback(() => {
+    desktopAbortRef.current?.abort();
+    desktopAbortRef.current = null;
+    setDesktopAuthPending(false);
+    setSigningIn(false);
   }, []);
 
   const signInWithGoogle = React.useCallback(async (): Promise<string | null> => {
     const desktop = isDesktopRuntime();
-    if (desktop) {
-      setAuthError(
-        formatFirebaseAuthErrorAr(
-          'auth/operation-not-supported-in-this-environment',
-          true,
-        ),
-      );
-      return null;
-    }
-
     setSigningIn(true);
     setAuthError(null);
+
+    if (desktop) {
+      desktopAbortRef.current?.abort();
+      const controller = new AbortController();
+      desktopAbortRef.current = controller;
+      setDesktopAuthPending(true);
+      try {
+        const tokens = await runDesktopGoogleBrowserAuth({
+          signal: controller.signal,
+        });
+        if (!tokens.idToken && !tokens.accessToken) {
+          setAuthError('لم يُرجع Google رمز تحقق صالحاً.');
+          return null;
+        }
+        const credential = GoogleAuthProvider.credential(
+          tokens.idToken ?? null,
+          tokens.accessToken ?? null,
+        );
+        await signInWithCredential(auth, credential);
+        inMemoryDriveToken = tokens.accessToken ?? null;
+        setDriveAccessToken(tokens.accessToken ?? null);
+        return tokens.accessToken ?? null;
+      } catch (err) {
+        if (err instanceof Error && err.name === 'AbortError') {
+          return null;
+        }
+        const code =
+          err && typeof err === 'object' && 'code' in err
+            ? String((err as { code?: unknown }).code)
+            : '';
+        if (code) {
+          const message = formatFirebaseAuthErrorAr(code, true);
+          if (message) {
+            setAuthError(message);
+          }
+        } else if (err instanceof Error && err.message) {
+          setAuthError(err.message);
+        } else {
+          setAuthError('تعذر إتمام تسجيل الدخول بحساب Google عبر المتصفح.');
+        }
+        return null;
+      } finally {
+        if (desktopAbortRef.current === controller) {
+          desktopAbortRef.current = null;
+        }
+        setDesktopAuthPending(false);
+        setSigningIn(false);
+      }
+    }
+
     try {
       const result = await signInWithPopup(auth, googleProvider);
       const credential = GoogleAuthProvider.credentialFromResult(result);
@@ -90,7 +146,7 @@ export function FirebaseProvider({
         err && typeof err === 'object' && 'code' in err
           ? String((err as { code?: unknown }).code)
           : '';
-      const message = formatFirebaseAuthErrorAr(code, desktop);
+      const message = formatFirebaseAuthErrorAr(code, false);
       if (message) {
         setAuthError(message);
       }
@@ -108,6 +164,7 @@ export function FirebaseProvider({
   const signOutUser = React.useCallback(async () => {
     setAuthError(null);
     try {
+      desktopAbortRef.current?.abort();
       await signOut(auth);
       inMemoryDriveToken = null;
       setDriveAccessToken(null);
@@ -123,9 +180,11 @@ export function FirebaseProvider({
       user,
       authReady,
       signingIn,
+      desktopAuthPending,
       authError,
       driveAccessToken,
       signInWithGoogle,
+      cancelDesktopSignIn,
       clearDriveToken,
       signOutUser,
       clearAuthError,
@@ -133,8 +192,10 @@ export function FirebaseProvider({
     [
       authError,
       authReady,
+      cancelDesktopSignIn,
       clearAuthError,
       clearDriveToken,
+      desktopAuthPending,
       driveAccessToken,
       signInWithGoogle,
       signOutUser,

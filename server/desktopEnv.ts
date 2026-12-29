@@ -30,6 +30,13 @@ export function resolveServerResourcesDir(
   const envDir = env.POST_RESOURCES_DIR?.trim();
   if (envDir) {
     const resolvedEnv = path.resolve(envDir);
+    if (existsFn(path.join(resolvedEnv, 'ALGERIA_EDITORIAL_LINE'))) {
+      return resolvedEnv;
+    }
+    const upDir = path.join(resolvedEnv, '_up_');
+    if (existsFn(path.join(upDir, 'ALGERIA_EDITORIAL_LINE'))) {
+      return upDir;
+    }
     if (existsFn(resolvedEnv)) {
       return resolvedEnv;
     }
@@ -66,6 +73,17 @@ export function isAllowedDesktopOrigin(origin: string | undefined): boolean {
   }
 }
 
+export function isLoopbackRemoteAddress(rawIp: string | undefined): boolean {
+  if (!rawIp) return false;
+  const clean = rawIp.trim().toLowerCase();
+  return (
+    clean === '127.0.0.1' ||
+    clean === '::1' ||
+    clean === '::ffff:127.0.0.1' ||
+    clean === 'localhost'
+  );
+}
+
 export function createDesktopCorsMiddleware(
   env: NodeJS.ProcessEnv = process.env,
 ): (req: Request, res: Response, next: NextFunction) => void {
@@ -82,10 +100,10 @@ export function createDesktopCorsMiddleware(
     if (isAllowedDesktopOrigin(origin)) {
       res.setHeader('Access-Control-Allow-Origin', origin!);
       res.setHeader('Vary', 'Origin');
-      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, DELETE, OPTIONS');
       res.setHeader(
         'Access-Control-Allow-Headers',
-        'Content-Type, Authorization, X-Editorial-Token, X-Byok-Provider, X-Byok-Key, X-Byok-Base-Url, X-Byok-Model',
+        'Content-Type, Authorization, X-Editorial-Token, X-Desktop-Auth-Poll, X-Byok-Provider, X-Byok-Key, X-Byok-Base-Url, X-Byok-Model',
       );
       if (req.method === 'OPTIONS') {
         res.status(204).end();

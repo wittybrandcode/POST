@@ -91,12 +91,31 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Ensure clean bundle assets & required editorial resources
+        shell: bash
+        run: |
+          rm -rf public/assets/aistudio
+          for dir in ALGERIA_EDITORIAL_LINE editorial-lexicon policy-pack; do
+            if [ ! -d "${dir}" ]; then
+              echo "::error::Missing required resource directory: ${dir}"
+              exit 1
+            fi
+          done
+          RULE_COUNT=$(find ALGERIA_EDITORIAL_LINE -type f \( -name '*.md' -o -name '*.txt' -o -name '*.json' \) | wc -l)
+          echo "Verified ${RULE_COUNT} editorial governance files ready for bundling."
+          if [ "${RULE_COUNT}" -lt 10 ]; then
+            echo "::error::Expected at least 10 governance files in ALGERIA_EDITORIAL_LINE, got ${RULE_COUNT}"
+            exit 1
+          fi
+
       - name: Generate Tauri Windows icons (.ico & multi-size PNGs)
         run: npx --yes @tauri-apps/cli@2 icon public/pwa-512x512.png
 
-      - name: Verify version parity
+      - name: Verify version parity & prepare release metadata
         id: meta
         shell: bash
+        env:
+          HEAD_COMMIT_MSG: ${{ github.event.head_commit.message }}
         run: |
           if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             node scripts/check-version-sync.mjs "${GITHUB_REF_NAME}"
@@ -105,8 +124,24 @@ jobs:
           fi
           VERSION=$(node -p "require('./package.json').version")
           SHORT_SHA="${GITHUB_SHA::7}"
-          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "short_sha=${SHORT_SHA}" >> "$GITHUB_OUTPUT"
+          if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
+            RELEASE_TAG="${GITHUB_REF_NAME}"
+            RELEASE_NAME="POST ${GITHUB_REF_NAME}"
+          else
+            RELEASE_TAG="v${VERSION}-build.${GITHUB_RUN_NUMBER}"
+            RELEASE_NAME="POST v${VERSION} (Build #${GITHUB_RUN_NUMBER} · ${SHORT_SHA})"
+          fi
+          COMMIT_SUBJECT=$(printf '%s' "${HEAD_COMMIT_MSG}" | head -n 1 | tr -d '\r')
+          if [ -z "${COMMIT_SUBJECT}" ]; then
+            COMMIT_SUBJECT="Automated build on ${GITHUB_REF_NAME}"
+          fi
+          {
+            echo "version=${VERSION}"
+            echo "short_sha=${SHORT_SHA}"
+            echo "release_tag=${RELEASE_TAG}"
+            echo "release_name=${RELEASE_NAME}"
+            echo "commit_subject=${COMMIT_SUBJECT}"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Configure updater signing flag when signing secret is present
         id: signing
@@ -141,12 +176,13 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           TAURI_ENV_TARGET_TRIPLE: x86_64-pc-windows-msvc
         with:
-          tagName: ${{ github.ref_type == 'tag' && github.ref_name || format('v{0}', steps.meta.outputs.version) }}
-          releaseName: "POST ${{ github.ref_type == 'tag' && github.ref_name || format('v{0} ({1})', steps.meta.outputs.version, steps.meta.outputs.short_sha) }}"
+          tagName: ${{ steps.meta.outputs.release_tag }}
+          releaseName: ${{ steps.meta.outputs.release_name }}
           releaseBody: |
             إصدار سطح المكتب من غرفة التحرير الصحفي **POST** لنظام Windows.
+            - آخر تعديل: `${{ steps.meta.outputs.commit_subject }}` (`${{ steps.meta.outputs.short_sha }}`)
+            - رقم البناء: `#${{ github.run_number }}`
             - تثبيت مباشر عبر ملف `*_x64-setup.exe`
-            - يُبنى ويُنشر تلقائياً عند الدفع إلى الفرع الرئيسي (`${{ github.sha }}`)
             - يعمل محلياً أولاً مع الدستور التحريري المضمّن ومحفوظات `.post.json`
             - عند تفعيل التحديث الآلي يتم التحقق من التوقيع الرقمي عبر `latest.json`
           releaseDraft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}

@@ -41,12 +41,12 @@
     "externalBin": [
       "binaries/post-server"
     ],
-    "resources": [
-      "../dist",
-      "../ALGERIA_EDITORIAL_LINE",
-      "../editorial-lexicon",
-      "../policy-pack"
-    ],
+    "resources": {
+      "../dist": "dist",
+      "../ALGERIA_EDITORIAL_LINE": "ALGERIA_EDITORIAL_LINE",
+      "../editorial-lexicon": "editorial-lexicon",
+      "../policy-pack": "policy-pack"
+    },
     "createUpdaterArtifacts": false,
     "windows": {
       "webviewInstallMode": {

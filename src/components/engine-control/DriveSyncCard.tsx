@@ -9,7 +9,6 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useFirebaseAuth } from '../FirebaseProvider';
-import { isDesktopRuntime } from '../../utils/apiBase';
 import {
   deleteDriveArchiveFile,
   findDriveArchiveFile,
@@ -42,8 +41,10 @@ export function DriveSyncCard() {
   const {
     user,
     signingIn,
+    desktopAuthPending,
     driveAccessToken,
     signInWithGoogle,
+    cancelDesktopSignIn,
     clearDriveToken,
   } = useFirebaseAuth();
   const [busy, setBusy] = React.useState(false);
@@ -314,54 +315,57 @@ export function DriveSyncCard() {
       </div>
 
       {!driveAccessToken ? (
-        isDesktopRuntime() ? (
-          <div
-            data-testid="drive-desktop-note"
-            className="px-2.5 py-2 bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33] text-[10.5px] leading-relaxed text-[#52525B] dark:text-[#A1A1AA]"
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            data-testid="drive-connect-btn"
+            disabled={signingIn || busy}
+            onClick={() => void handleCheckRemote()}
+            className="post-press inline-flex items-center gap-2 h-8 px-3 bg-white dark:bg-[#18181B] border border-[#D4D4D2] dark:border-[#3F3F46] hover:bg-[#F6F6F5] dark:hover:bg-[#27272C] text-[11px] font-bold text-[#18181B] dark:text-white disabled:opacity-60"
           >
-            ربط Google Drive عبر نافذة OAuth المنبثقة متاح من نسخة المتصفح، لأن
-            WebView سطح المكتب يحظر نوافذ دخول Google. للمزامنة التلقائية في
-            نسخة Windows احفظ ملف{' '}
-            <span dir="ltr" className="font-mono font-bold text-[#18181B] dark:text-white">
-              .post.json
-            </span>{' '}
-            من البطاقة أعلاه داخل مجلد Google Drive أو OneDrive على جهازك.
-          </div>
-        ) : (
-        <button
-          type="button"
-          data-testid="drive-connect-btn"
-          disabled={signingIn || busy}
-          onClick={() => void handleCheckRemote()}
-          className="post-press inline-flex items-center gap-2 h-8 px-3 bg-white dark:bg-[#18181B] border border-[#D4D4D2] dark:border-[#3F3F46] hover:bg-[#F6F6F5] dark:hover:bg-[#27272C] text-[11px] font-bold text-[#18181B] dark:text-white"
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 48 48"
-            aria-hidden="true"
-            className="shrink-0"
-          >
-            <path
-              fill="#EA4335"
-              d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
-            />
-            <path
-              fill="#4285F4"
-              d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
-            />
-            <path
-              fill="#FBBC05"
-              d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
-            />
-            <path
-              fill="#34A853"
-              d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
-            />
-          </svg>
-          <span>{signingIn || busy ? 'جاري الربط...' : 'ربط Google Drive لمزامنة الأرشيف'}</span>
-        </button>
-        )
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 48 48"
+              aria-hidden="true"
+              className="shrink-0"
+            >
+              <path
+                fill="#EA4335"
+                d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"
+              />
+              <path
+                fill="#4285F4"
+                d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"
+              />
+              <path
+                fill="#FBBC05"
+                d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"
+              />
+              <path
+                fill="#34A853"
+                d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"
+              />
+            </svg>
+            <span>
+              {desktopAuthPending
+                ? 'أكمل الدخول من المتصفح...'
+                : signingIn || busy
+                  ? 'جاري الربط...'
+                  : 'ربط Google Drive لمزامنة الأرشيف'}
+            </span>
+          </button>
+          {desktopAuthPending && (
+            <button
+              type="button"
+              data-testid="drive-connect-cancel-btn"
+              onClick={cancelDesktopSignIn}
+              className="text-[10.5px] font-bold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white underline underline-offset-2"
+            >
+              إلغاء الانتظار
+            </button>
+          )}
+        </div>
       ) : (
         <div className="flex flex-wrap items-center gap-1.5">
           <button

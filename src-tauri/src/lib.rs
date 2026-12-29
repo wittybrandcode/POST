@@ -401,6 +401,70 @@ async fn post_install_update(app: AppHandle) -> Result<(), String> {
     app.restart();
 }
 
+fn is_allowed_external_url(raw: &str, sidecar_base_url: &str) -> bool {
+    let clean = raw.trim();
+    if clean.is_empty() || clean.len() > 2048 {
+        return false;
+    }
+    if clean.chars().any(|c| c.is_control() || c == '"' || c == '\'' || c == '`') {
+        return false;
+    }
+    if clean.starts_with("https://") {
+        return true;
+    }
+    if let Some(port) = sidecar_base_url.rsplit(':').next() {
+        let local_prefix = format!("http://localhost:{port}/desktop-auth");
+        let ip_prefix = format!("http://127.0.0.1:{port}/desktop-auth");
+        if clean.starts_with(&local_prefix) || clean.starts_with(&ip_prefix) {
+            return true;
+        }
+    }
+    false
+}
+
+#[tauri::command]
+fn post_open_external_url(
+    state: tauri::State<'_, SidecarState>,
+    url: String,
+) -> Result<(), String> {
+    let base_url = state
+        .base_url
+        .lock()
+        .map(|g| g.clone())
+        .unwrap_or_default();
+    let clean = url.trim().to_string();
+    if !is_allowed_external_url(&clean, &base_url) {
+        return Err("تم رفض فتح الرابط لأنه خارج النطاق المسموح به.".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    {
+        std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", &clean])
+            .spawn()
+            .map_err(|e| format!("تعذر فتح المتصفح لإتمام الدخول: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(&clean)
+            .spawn()
+            .map_err(|e| format!("تعذر فتح المتصفح لإتمام الدخول: {e}"))?;
+        return Ok(());
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(&clean)
+            .spawn()
+            .map_err(|e| format!("تعذر فتح المتصفح لإتمام الدخول: {e}"))?;
+        return Ok(());
+    }
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -411,6 +475,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_sidecar_base_url,
+            post_open_external_url,
             post_pick_save_path,
             post_pick_open_path,
             post_fs_exists,

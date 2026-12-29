@@ -35,7 +35,15 @@ for (const rel of requiredFiles) {
 const tauriConfPath = path.join(root, 'src-tauri', 'tauri.conf.json');
 if (fs.existsSync(tauriConfPath)) {
   const conf = JSON.parse(fs.readFileSync(tauriConfPath, 'utf8'));
-  const resources = Array.isArray(conf?.bundle?.resources) ? conf.bundle.resources : [];
+  const rawResources = conf?.bundle?.resources;
+  const resources = Array.isArray(rawResources)
+    ? rawResources
+    : rawResources && typeof rawResources === 'object'
+      ? Object.keys(rawResources)
+      : [];
+  if (resources.length === 0) {
+    errors.push('tauri.conf.json bundle.resources must list dist, ALGERIA_EDITORIAL_LINE, editorial-lexicon, and policy-pack');
+  }
   for (const res of resources) {
     if (res === '../dist') continue; // generated during build
     const resolved = path.resolve(root, 'src-tauri', res);

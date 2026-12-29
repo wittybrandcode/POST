@@ -7,6 +7,7 @@ import express from 'express';
 import type { Request, Response } from 'express';
 import { getPublicProvidersInfo } from './server/aiProvider.ts';
 import { loadEditorialConstitutionRules } from './server/constitutionLoader.ts';
+import { registerDesktopAuthRoutes } from './server/routes/desktopAuthRoutes.ts';
 import { registerDocumentRoutes } from './server/routes/documentRoutes.ts';
 import { registerEditorialRoutes } from './server/routes/editorialRoutes.ts';
 import { registerSystemRoutes } from './server/routes/systemRoutes.ts';
@@ -63,11 +64,29 @@ async function startServer(): Promise<void> {
     windowMs: 60_000,
     maxRequests: 15,
   });
+  const desktopAuthRateLimiter = createSlidingWindowRateLimiter({
+    windowMs: 60_000,
+    maxRequests: 20,
+  });
 
   // Register raw upload route before JSON body parser
   registerDocumentRoutes(app, uploadRateLimiter);
 
   app.use(express.json({ limit: '2mb' }));
+
+  const httpServer = http.createServer(app);
+  const desktopAuthEnabled =
+    process.env.POST_DESKTOP_MODE?.trim().toLowerCase() === 'true' ||
+    HOST === '127.0.0.1';
+
+  registerDesktopAuthRoutes(app, {
+    desktopEnabled: desktopAuthEnabled,
+    getBoundPort: () => {
+      const address = httpServer.address();
+      return address && typeof address === 'object' ? address.port : PORT;
+    },
+    rateLimiter: desktopAuthRateLimiter,
+  });
 
   registerSystemRoutes(app, {
     rootDir: RESOURCES_DIR,
@@ -80,8 +99,6 @@ async function startServer(): Promise<void> {
     editorialRules,
     chatRateLimiter,
   });
-
-  const httpServer = http.createServer(app);
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
     const { createServer: createViteServer } = await import('vite');
