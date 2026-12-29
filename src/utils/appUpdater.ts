@@ -1,4 +1,9 @@
-import { APP_SEMVER } from '../constants/version';
+import {
+  APP_LATEST_RELEASE_API,
+  APP_RELEASES_URL,
+  APP_SEMVER,
+  getAppBuildNumber,
+} from '../constants/version';
 import { getTauriInvoke, type TauriInvokeFn } from './workspace-storage/tauriBridgeRuntime';
 
 export type UpdateStatus =
@@ -12,11 +17,18 @@ export type UpdateStatus =
   | 'restarting'
   | 'error';
 
+export type UpdateSource = 'signed_tauri' | 'github_release';
+
 export interface UpdateInfo {
   version: string;
   currentVersion: string;
   date: string | null;
   body: string | null;
+  source?: UpdateSource;
+  releaseUrl?: string | null;
+  downloadUrl?: string | null;
+  assetName?: string | null;
+  assetSizeBytes?: number | null;
 }
 
 export interface UpdateProgressEvent {
@@ -44,9 +56,12 @@ export type UpdateCheckDto =
 
 export interface AppUpdaterState {
   isSupported: boolean;
+  canAutoInstall: boolean;
   status: UpdateStatus;
   currentVersion: string;
+  buildNumber: number;
   availableUpdate: UpdateInfo | null;
+  latestRelease: UpdateInfo | null;
   downloadedBytes: number;
   totalBytes: number | null;
   progressPercent: number | null;
@@ -133,6 +148,146 @@ export function compareSemver(a: string, b: string): -1 | 0 | 1 {
     return ai > bi ? 1 : -1;
   }
   return 0;
+}
+
+const ALLOWED_RELEASE_HOSTS = new Set([
+  'github.com',
+  'www.github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+  'github-releases.githubusercontent.com',
+]);
+
+/**
+ * Allows only HTTPS URLs pointing to official GitHub release hosts.
+ */
+export function isSafeReleaseUrl(raw: string | null | undefined): boolean {
+  if (!raw || typeof raw !== 'string') return false;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.protocol !== 'https:') return false;
+    return ALLOWED_RELEASE_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
+
+function parseReleaseTag(raw: string): { base: string; build: number } {
+  const clean = raw.trim().replace(/^v/i, '');
+  const buildMatch = clean.match(/^(\d+\.\d+\.\d+)-build\.(\d+)$/i);
+  if (buildMatch) {
+    return {
+      base: buildMatch[1],
+      build: Number.parseInt(buildMatch[2], 10),
+    };
+  }
+  return { base: clean, build: 0 };
+}
+
+/**
+ * Compares a GitHub release tag (including `v1.0.0-build.12`) against local version
+ * and optional build number (`VITE_APP_BUILD_NUMBER`).
+ */
+export function compareReleaseTag(
+  remoteTag: string,
+  localVersion: string,
+  localBuildNumber = 0,
+): -1 | 0 | 1 {
+  const remote = parseReleaseTag(remoteTag);
+  const local = parseReleaseTag(localVersion);
+  const baseCmp = compareSemver(remote.base, local.base);
+  if (baseCmp !== 0) return baseCmp;
+
+  const effectiveLocalBuild = localBuildNumber > 0 ? localBuildNumber : local.build;
+  if (remote.build > 0 && effectiveLocalBuild > 0) {
+    if (remote.build === effectiveLocalBuild) return 0;
+    return remote.build > effectiveLocalBuild ? 1 : -1;
+  }
+  return 0;
+}
+
+interface GitHubReleaseAssetDto {
+  name?: unknown;
+  size?: unknown;
+  browser_download_url?: unknown;
+}
+
+interface GitHubReleaseDto {
+  tag_name?: unknown;
+  body?: unknown;
+  published_at?: unknown;
+  html_url?: unknown;
+  draft?: unknown;
+  assets?: unknown;
+}
+
+/**
+ * Queries the public GitHub Releases API for the latest Windows `.exe` release.
+ * Never sends credentials or user data; validates all external URLs strictly.
+ */
+export async function fetchLatestGitHubRelease(
+  currentVersion: string,
+  fetchImpl: typeof fetch = fetch,
+): Promise<UpdateInfo | null> {
+  const res = await fetchImpl(APP_LATEST_RELEASE_API, {
+    method: 'GET',
+    headers: { Accept: 'application/vnd.github+json' },
+  });
+  if (res.status === 404) {
+    return null;
+  }
+  if (!res.ok) {
+    throw new Error(`GitHub Releases API (${res.status})`);
+  }
+
+  const data = (await res.json()) as GitHubReleaseDto;
+  if (data.draft === true || typeof data.tag_name !== 'string' || !data.tag_name.trim()) {
+    return null;
+  }
+
+  const version = data.tag_name.trim().replace(/^v/i, '');
+  const releaseUrl =
+    typeof data.html_url === 'string' && isSafeReleaseUrl(data.html_url)
+      ? data.html_url.trim()
+      : APP_RELEASES_URL;
+
+  const assets = Array.isArray(data.assets)
+    ? (data.assets as GitHubReleaseAssetDto[])
+    : [];
+  const exeAsset =
+    assets.find(
+      (a) =>
+        typeof a?.name === 'string' &&
+        /setup\.exe$/i.test(a.name) &&
+        typeof a.browser_download_url === 'string' &&
+        isSafeReleaseUrl(a.browser_download_url),
+    ) ??
+    assets.find(
+      (a) =>
+        typeof a?.name === 'string' &&
+        /\.exe$/i.test(a.name) &&
+        typeof a.browser_download_url === 'string' &&
+        isSafeReleaseUrl(a.browser_download_url),
+    ) ??
+    null;
+
+  return {
+    version,
+    currentVersion,
+    date: typeof data.published_at === 'string' ? data.published_at : null,
+    body: typeof data.body === 'string' ? sanitizeReleaseNotes(data.body) : null,
+    source: 'github_release',
+    releaseUrl,
+    downloadUrl:
+      exeAsset && typeof exeAsset.browser_download_url === 'string'
+        ? exeAsset.browser_download_url.trim()
+        : releaseUrl,
+    assetName: exeAsset && typeof exeAsset.name === 'string' ? exeAsset.name : null,
+    assetSizeBytes:
+      exeAsset && typeof exeAsset.size === 'number' && Number.isFinite(exeAsset.size)
+        ? exeAsset.size
+        : null,
+  };
 }
 
 export function computeDownloadPercent(
@@ -320,6 +475,8 @@ export function createRuntimeTauriUpdaterBridge(
 export interface AppUpdaterControllerOptions {
   bridge: TauriUpdaterBridge | null;
   currentVersion?: string;
+  buildNumber?: number;
+  fetchLatestRelease?: (currentVersion: string) => Promise<UpdateInfo | null>;
   onBeforeRestart?: () => Promise<void> | void;
   now?: () => number;
 }
@@ -340,15 +497,20 @@ export function createAppUpdaterController(
   const {
     bridge,
     currentVersion = APP_SEMVER,
+    buildNumber = getAppBuildNumber(),
+    fetchLatestRelease = fetchLatestGitHubRelease,
     onBeforeRestart,
     now = () => Date.now(),
   } = options;
 
   let state: AppUpdaterState = {
-    isSupported: Boolean(bridge),
+    isSupported: true,
+    canAutoInstall: false,
     status: 'idle',
     currentVersion,
+    buildNumber,
     availableUpdate: null,
+    latestRelease: null,
     downloadedBytes: 0,
     totalBytes: null,
     progressPercent: null,
@@ -369,8 +531,52 @@ export function createAppUpdaterController(
     }
   };
 
+  const applyGitHubReleaseCheck = async (
+    baseVersion: string,
+    checkedAt: number,
+  ): Promise<UpdateStatus> => {
+    const latest = await fetchLatestRelease(baseVersion);
+    if (!latest) {
+      emit({
+        status: 'up_to_date',
+        canAutoInstall: false,
+        currentVersion: baseVersion,
+        availableUpdate: null,
+        latestRelease: null,
+        lastCheckedAt: checkedAt,
+        errorMessageAr: null,
+      });
+      return 'up_to_date';
+    }
+
+    const cmp = compareReleaseTag(latest.version, baseVersion, buildNumber);
+    if (cmp > 0) {
+      emit({
+        status: 'available',
+        canAutoInstall: false,
+        currentVersion: baseVersion,
+        availableUpdate: latest,
+        latestRelease: latest,
+        lastCheckedAt: checkedAt,
+        errorMessageAr: null,
+      });
+      return 'available';
+    }
+
+    emit({
+      status: 'up_to_date',
+      canAutoInstall: false,
+      currentVersion: baseVersion,
+      availableUpdate: null,
+      latestRelease: latest,
+      lastCheckedAt: checkedAt,
+      errorMessageAr: null,
+    });
+    return 'up_to_date';
+  };
+
   const checkForUpdates = async (opts?: { silent?: boolean }): Promise<UpdateStatus> => {
-    if (!bridge || installing) {
+    if (installing) {
       return state.status;
     }
     if (inFlightCheck) return inFlightCheck;
@@ -382,56 +588,65 @@ export function createAppUpdaterController(
 
     inFlightCheck = (async () => {
       try {
-        const res = await bridge.checkForUpdate();
-        const checkedAt = now();
+        if (bridge) {
+          const res = await bridge.checkForUpdate();
+          const checkedAt = now();
 
-        if (res.status === 'unconfigured') {
-          emit({
-            status: 'unconfigured',
-            currentVersion: res.currentVersion || state.currentVersion,
-            availableUpdate: null,
-            lastCheckedAt: checkedAt,
-            errorMessageAr: null,
-          });
-          return 'unconfigured' as UpdateStatus;
+          if (res.status === 'available' && res.update) {
+            if (
+              compareSemver(
+                res.update.version,
+                res.currentVersion || state.currentVersion,
+              ) > 0
+            ) {
+              const signedInfo: UpdateInfo = {
+                ...res.update,
+                source: 'signed_tauri',
+                body: res.update.body ? sanitizeReleaseNotes(res.update.body) : null,
+              };
+              emit({
+                status: 'available',
+                canAutoInstall: true,
+                currentVersion: res.currentVersion || state.currentVersion,
+                availableUpdate: signedInfo,
+                latestRelease: signedInfo,
+                downloadedBytes: 0,
+                totalBytes: null,
+                progressPercent: null,
+                lastCheckedAt: checkedAt,
+                errorMessageAr: null,
+              });
+              return 'available' as UpdateStatus;
+            }
+          }
+
+          if (res.status === 'up_to_date') {
+            emit({
+              status: 'up_to_date',
+              canAutoInstall: false,
+              currentVersion: res.currentVersion || state.currentVersion,
+              availableUpdate: null,
+              downloadedBytes: 0,
+              totalBytes: null,
+              progressPercent: null,
+              lastCheckedAt: checkedAt,
+              errorMessageAr: null,
+            });
+            return 'up_to_date' as UpdateStatus;
+          }
+
+          // Signed updater unconfigured — fall back to public GitHub Releases API check
+          return await applyGitHubReleaseCheck(
+            res.currentVersion || state.currentVersion,
+            checkedAt,
+          );
         }
 
-        if (
-          res.status === 'available' &&
-          res.update &&
-          compareSemver(res.update.version, res.currentVersion || state.currentVersion) > 0
-        ) {
-          emit({
-            status: 'available',
-            currentVersion: res.currentVersion || state.currentVersion,
-            availableUpdate: {
-              ...res.update,
-              body: res.update.body ? sanitizeReleaseNotes(res.update.body) : null,
-            },
-            downloadedBytes: 0,
-            totalBytes: null,
-            progressPercent: null,
-            lastCheckedAt: checkedAt,
-            errorMessageAr: null,
-          });
-          return 'available' as UpdateStatus;
-        }
-
-        emit({
-          status: 'up_to_date',
-          currentVersion: res.currentVersion || state.currentVersion,
-          availableUpdate: null,
-          downloadedBytes: 0,
-          totalBytes: null,
-          progressPercent: null,
-          lastCheckedAt: checkedAt,
-          errorMessageAr: null,
-        });
-        return 'up_to_date' as UpdateStatus;
+        // Standard web build — check public GitHub Releases for latest Windows .exe release
+        return await applyGitHubReleaseCheck(state.currentVersion, now());
       } catch (err) {
         const raw = err instanceof Error ? err.message : String(err ?? '');
         if (silent && isLikelyNetworkOfflineError(raw)) {
-          // Stay completely quiet when offline during background startup checks
           if (state.status === 'checking') {
             emit({ status: 'idle', errorMessageAr: null });
           }
@@ -453,8 +668,8 @@ export function createAppUpdaterController(
   };
 
   const installUpdate = async (): Promise<{ ok: boolean; errorAr?: string }> => {
-    if (!bridge || !state.availableUpdate || installing) {
-      return { ok: false, errorAr: 'لا يوجد تحديث جاهز للتثبيت حالياً.' };
+    if (!bridge || !state.canAutoInstall || !state.availableUpdate || installing) {
+      return { ok: false, errorAr: 'التثبيت التلقائي غير متاح لهذا الإصدار — استخدم زر التنزيل من GitHub.' };
     }
 
     installing = true;
@@ -524,9 +739,7 @@ export function createAppUpdaterController(
     checkForUpdates,
     installUpdate,
     openPrompt() {
-      if (state.availableUpdate) {
-        emit({ promptOpen: true });
-      }
+      emit({ promptOpen: true });
     },
     closePrompt() {
       if (

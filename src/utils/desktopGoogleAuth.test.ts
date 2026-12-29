@@ -106,3 +106,48 @@ test('runDesktopGoogleBrowserAuth cancels remote session on abort', async () => 
 
   assert.equal(deleted, true);
 });
+
+test('runDesktopGoogleBrowserAuth retries transient sidecar startup failures and notifies browserUrl', async () => {
+  let startAttempts = 0;
+  let notifiedUrl = '';
+
+  const mockFetch: typeof fetch = async (input) => {
+    const url = String(input);
+    if (url.endsWith('/api/auth/desktop/start')) {
+      startAttempts += 1;
+      if (startAttempts < 3) {
+        throw new Error('Failed to fetch');
+      }
+      return new Response(
+        JSON.stringify({
+          sessionId: 'sess-retry',
+          pollToken: 'poll-retry',
+          browserUrl: 'http://localhost:41234/desktop-auth?session=sess-retry',
+          expiresAt: Date.now() + 60_000,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    }
+    return new Response(
+      JSON.stringify({ status: 'ready', idToken: 'id-ok', accessToken: null }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  };
+
+  const tokens = await runDesktopGoogleBrowserAuth({
+    apiBaseUrl: 'http://127.0.0.1:41234',
+    startRetries: 4,
+    startRetryDelayMs: 1,
+    pollIntervalMs: 1,
+    timeoutMs: 1000,
+    fetchImpl: mockFetch,
+    onBrowserUrlReady: (url) => {
+      notifiedUrl = url;
+    },
+    openExternalUrl: async () => {},
+  });
+
+  assert.equal(startAttempts, 3);
+  assert.equal(notifiedUrl, 'http://localhost:41234/desktop-auth?session=sess-retry');
+  assert.deepEqual(tokens, { idToken: 'id-ok', accessToken: null });
+});

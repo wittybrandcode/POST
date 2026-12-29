@@ -23,15 +23,19 @@ export function formatFirebaseAuthErrorAr(
 
   if (code === 'auth/unauthorized-domain') {
     return isDesktop
-      ? 'نطاق نسخة سطح المكتب (tauri.localhost) غير مصرّح له في Firebase Auth؛ استخدم حفظ ملف محلي (.post.json) داخل مجلد سحابي للمزامنة.'
+      ? 'تأكد من تفعيل النطاق localhost في Firebase Auth (Authorized Domains) ثم أعد المحاولة.'
       : 'هذا النطاق غير مصرّح له في إعدادات Firebase Auth (Authorized Domains).';
+  }
+
+  if (code === 'auth/invalid-credential') {
+    return 'تعذر التحقق من رمز Google المُرجع. أعد محاولة تسجيل الدخول.';
   }
 
   if (
     code === 'auth/operation-not-supported-in-this-environment' ||
     (isDesktop && code === 'auth/internal-error')
   ) {
-    return 'تسجيل الدخول المنبثق عبر Google غير مدعوم داخل WebView سطح المكتب. يمكنك استخدام ملف .post.json المحلي أو المزامنة من نسخة الويب.';
+    return 'تسجيل الدخول المنبثق عبر Google غير مدعوم مباشرة داخل WebView؛ استخدم متصفحك الافتراضي لإكمال الدخول.';
   }
 
   if (code) {

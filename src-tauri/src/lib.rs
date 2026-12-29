@@ -15,6 +15,21 @@ use tauri_plugin_updater::UpdaterExt;
 struct SidecarState {
     child: Mutex<Option<CommandChild>>,
     base_url: Mutex<String>,
+    last_error: Mutex<Option<String>>,
+}
+
+fn strip_windows_verbatim_prefix(raw: &str) -> String {
+    let trimmed = raw.trim();
+    if let Some(rest) = trimmed.strip_prefix(r"\\?\UNC\") {
+        return format!(r"\\{rest}");
+    }
+    if let Some(rest) = trimmed.strip_prefix(r"\\?\unc\") {
+        return format!(r"\\{rest}");
+    }
+    if let Some(rest) = trimmed.strip_prefix(r"\\?\") {
+        return rest.to_string();
+    }
+    trimmed.to_string()
 }
 
 #[derive(Serialize)]
@@ -102,10 +117,11 @@ fn stop_sidecar(app: &AppHandle) {
 fn spawn_sidecar(app: &AppHandle) -> Result<String, String> {
     let port = pick_ephemeral_port()?;
     let base_url = format!("http://127.0.0.1:{port}");
-    let resource_dir = app
+    let raw_resource_dir = app
         .path()
         .resource_dir()
         .map_err(|e| format!("Failed to resolve resource_dir: {e}"))?;
+    let resource_dir = strip_windows_verbatim_prefix(&raw_resource_dir.to_string_lossy());
 
     let sidecar_cmd = app
         .shell()
@@ -115,7 +131,7 @@ fn spawn_sidecar(app: &AppHandle) -> Result<String, String> {
         .env("HOST", "127.0.0.1")
         .env("PORT", port.to_string())
         .env("POST_DESKTOP_MODE", "true")
-        .env("POST_RESOURCES_DIR", resource_dir.to_string_lossy().to_string())
+        .env("POST_RESOURCES_DIR", resource_dir)
         .env("ALLOW_LOCAL_LLM", "true");
 
     let (mut rx, child) = sidecar_cmd
@@ -129,26 +145,54 @@ fn spawn_sidecar(app: &AppHandle) -> Result<String, String> {
         if let Ok(mut url_guard) = state.base_url.lock() {
             *url_guard = base_url.clone();
         }
+        if let Ok(mut err_guard) = state.last_error.lock() {
+            *err_guard = None;
+        }
     }
 
     let app_handle = app.clone();
     tauri::async_runtime::spawn(async move {
         while let Some(event) = rx.recv().await {
-            if let CommandEvent::Stdout(line_bytes) = event {
-                let line = String::from_utf8_lossy(&line_bytes);
-                if let Some(idx) = line.find("POST_SIDECAR_READY:") {
-                    let payload = &line[idx + "POST_SIDECAR_READY:".len()..];
-                    if let Ok(json) = serde_json::from_str::<serde_json::Value>(payload.trim()) {
-                        if let (Some(h), Some(p)) = (json.get("host").and_then(|v| v.as_str()), json.get("port").and_then(|v| v.as_u64())) {
-                            let resolved = format!("http://{h}:{p}");
-                            if let Some(state) = app_handle.try_state::<SidecarState>() {
-                                if let Ok(mut url_guard) = state.base_url.lock() {
-                                    *url_guard = resolved;
+            match event {
+                CommandEvent::Stdout(line_bytes) => {
+                    let line = String::from_utf8_lossy(&line_bytes);
+                    if let Some(idx) = line.find("POST_SIDECAR_READY:") {
+                        let payload = &line[idx + "POST_SIDECAR_READY:".len()..];
+                        if let Ok(json) = serde_json::from_str::<serde_json::Value>(payload.trim()) {
+                            if let (Some(h), Some(p)) = (
+                                json.get("host").and_then(|v| v.as_str()),
+                                json.get("port").and_then(|v| v.as_u64()),
+                            ) {
+                                let resolved = format!("http://{h}:{p}");
+                                if let Some(state) = app_handle.try_state::<SidecarState>() {
+                                    if let Ok(mut url_guard) = state.base_url.lock() {
+                                        *url_guard = resolved;
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                CommandEvent::Stderr(line_bytes) => {
+                    let line = String::from_utf8_lossy(&line_bytes).trim().to_string();
+                    if !line.is_empty() {
+                        if let Some(state) = app_handle.try_state::<SidecarState>() {
+                            if let Ok(mut err_guard) = state.last_error.lock() {
+                                let snippet: String = line.chars().take(240).collect();
+                                *err_guard = Some(snippet);
+                            }
+                        }
+                    }
+                }
+                CommandEvent::Error(msg) => {
+                    if let Some(state) = app_handle.try_state::<SidecarState>() {
+                        if let Ok(mut err_guard) = state.last_error.lock() {
+                            let snippet: String = msg.chars().take(240).collect();
+                            *err_guard = Some(snippet);
+                        }
+                    }
+                }
+                _ => {}
             }
         }
     });
@@ -163,6 +207,15 @@ fn get_sidecar_base_url(state: tauri::State<'_, SidecarState>) -> String {
         .lock()
         .map(|g| g.clone())
         .unwrap_or_default()
+}
+
+#[tauri::command]
+fn get_sidecar_last_error(state: tauri::State<'_, SidecarState>) -> Option<String> {
+    state
+        .last_error
+        .lock()
+        .ok()
+        .and_then(|g| g.clone())
 }
 
 #[tauri::command]
@@ -439,8 +492,15 @@ fn post_open_external_url(
 
     #[cfg(target_os = "windows")]
     {
-        std::process::Command::new("rundll32")
+        if std::process::Command::new("rundll32")
             .args(["url.dll,FileProtocolHandler", &clean])
+            .spawn()
+            .is_ok()
+        {
+            return Ok(());
+        }
+        std::process::Command::new("explorer.exe")
+            .arg(&clean)
             .spawn()
             .map_err(|e| format!("تعذر فتح المتصفح لإتمام الدخول: {e}"))?;
         return Ok(());

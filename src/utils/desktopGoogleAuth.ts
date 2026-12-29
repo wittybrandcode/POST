@@ -1,4 +1,4 @@
-import { initDesktopApiBaseUrl, resolveApiUrl } from './apiBase';
+import { initDesktopApiBaseUrl, isDesktopRuntime, resolveApiUrl } from './apiBase';
 import { getTauriInvoke } from './workspace-storage/tauriBridgeRuntime';
 
 export interface DesktopAuthTokens {
@@ -25,14 +25,63 @@ export interface RunDesktopGoogleAuthOptions {
   signal?: AbortSignal;
   pollIntervalMs?: number;
   timeoutMs?: number;
+  startRetries?: number;
+  startRetryDelayMs?: number;
   fetchImpl?: typeof fetch;
   openExternalUrl?: (url: string) => Promise<void>;
+  onBrowserUrlReady?: (url: string) => void;
   apiBaseUrl?: string;
 }
 
 /**
+ * Safely opens an allowed HTTPS URL or local desktop-auth loopback URL
+ * in the user's real system browser when running under Tauri desktop.
+ */
+export async function openExternalSafeUrl(url: string): Promise<boolean> {
+  const clean = url.trim();
+  if (!clean) return false;
+  if (!isDesktopRuntime()) return false;
+  const invoke = getTauriInvoke();
+  if (!invoke) return false;
+  await invoke('post_open_external_url', { url: clean });
+  return true;
+}
+
+async function readSidecarLastError(): Promise<string | null> {
+  const invoke = getTauriInvoke();
+  if (!invoke) return null;
+  try {
+    const err = await invoke<string | null>('get_sidecar_last_error');
+    return typeof err === 'string' && err.trim() ? err.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+async function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      const abortErr = new Error('AUTH_CANCELLED');
+      abortErr.name = 'AbortError';
+      reject(abortErr);
+      return;
+    }
+    const timer = setTimeout(resolve, ms);
+    if (signal) {
+      const onAbort = () => {
+        clearTimeout(timer);
+        const abortErr = new Error('AUTH_CANCELLED');
+        abortErr.name = 'AbortError';
+        reject(abortErr);
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+}
+
+/**
  * Coordinates RFC 8252 system-browser Google Sign-In with the loopback Express sidecar.
- * All tokens stay strictly in memory and never touch disk or localStorage.
+ * Retries sidecar startup cleanly and keeps all tokens strictly in memory.
  */
 export async function runDesktopGoogleBrowserAuth(
   options: RunDesktopGoogleAuthOptions = {},
@@ -40,6 +89,8 @@ export async function runDesktopGoogleBrowserAuth(
   const fetchFn = options.fetchImpl ?? fetch;
   const pollIntervalMs = options.pollIntervalMs ?? 1200;
   const timeoutMs = options.timeoutMs ?? 180_000;
+  const maxStartAttempts = Math.max(1, options.startRetries ?? 6);
+  const startRetryDelayMs = options.startRetryDelayMs ?? 600;
   const signal = options.signal;
 
   const baseUrl =
@@ -48,29 +99,67 @@ export async function runDesktopGoogleBrowserAuth(
       : await initDesktopApiBaseUrl();
 
   const startUrl = resolveApiUrl('/api/auth/desktop/start', baseUrl);
-  const startRes = await fetchFn(startUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    signal,
-  });
+  let started: DesktopAuthStartResponse | null = null;
+  let lastStartErr: unknown = null;
 
-  if (!startRes.ok) {
+  for (let attempt = 1; attempt <= maxStartAttempts; attempt += 1) {
+    if (signal?.aborted) {
+      const abortErr = new Error('AUTH_CANCELLED');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+    try {
+      const startRes = await fetchFn(startUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal,
+      });
+      if (startRes.ok) {
+        started = (await startRes.json()) as DesktopAuthStartResponse;
+        break;
+      }
+      if (startRes.status === 404 || startRes.status === 403) {
+        lastStartErr = new Error(
+          startRes.status === 403
+            ? 'رفض الخادم المحلي طلب المصادقة (403).'
+            : 'واجهة المصادقة المحلية غير متوفرة في هذه النسخة (404).',
+        );
+        break;
+      }
+      lastStartErr = new Error(`تعذر تهيئة جلسة الدخول المحلية (${startRes.status}).`);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw err;
+      }
+      lastStartErr = err;
+    }
+    if (attempt < maxStartAttempts) {
+      await sleepWithAbort(startRetryDelayMs * attempt, signal);
+    }
+  }
+
+  if (!started || !started.sessionId || !started.pollToken || !started.browserUrl) {
+    const sidecarErr = await readSidecarLastError();
+    if (sidecarErr) {
+      throw new Error(`الخادم المحلي لم يستجب للدخول: ${sidecarErr}`);
+    }
+    if (lastStartErr instanceof Error && lastStartErr.message) {
+      throw new Error(
+        `تعذر الاتصال بالخادم المحلي لإطلاق تسجيل دخول Google (${lastStartErr.message}).`,
+      );
+    }
     throw new Error('تعذر تهيئة جلسة تسجيل الدخول المحلية.');
   }
 
-  const started = (await startRes.json()) as DesktopAuthStartResponse;
-  if (!started.sessionId || !started.pollToken || !started.browserUrl) {
-    throw new Error('استجابة جلسة الدخول المحلية غير مكتملة.');
-  }
+  options.onBrowserUrlReady?.(started.browserUrl);
 
   const openUrl =
     options.openExternalUrl ??
     (async (url: string) => {
-      const invoke = getTauriInvoke();
-      if (!invoke) {
+      const opened = await openExternalSafeUrl(url);
+      if (!opened) {
         throw new Error('تعذر الوصول إلى مشغّل المتصفح في سطح المكتب.');
       }
-      await invoke('post_open_external_url', { url });
     });
 
   await openUrl(started.browserUrl);
@@ -87,7 +176,7 @@ export async function runDesktopGoogleBrowserAuth(
   const cancelRemote = () => {
     void fetchFn(cancelUrl, {
       method: 'DELETE',
-      headers: { 'X-Desktop-Auth-Poll': started.pollToken },
+      headers: { 'X-Desktop-Auth-Poll': started!.pollToken },
     }).catch(() => {
       // Ignore cleanup errors
     });
@@ -97,25 +186,7 @@ export async function runDesktopGoogleBrowserAuth(
 
   try {
     while (Date.now() < deadline) {
-      if (signal?.aborted) {
-        cancelRemote();
-        const abortErr = new Error('AUTH_CANCELLED');
-        abortErr.name = 'AbortError';
-        throw abortErr;
-      }
-
-      await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(resolve, pollIntervalMs);
-        if (signal) {
-          const onAbort = () => {
-            clearTimeout(timer);
-            const abortErr = new Error('AUTH_CANCELLED');
-            abortErr.name = 'AbortError';
-            reject(abortErr);
-          };
-          signal.addEventListener('abort', onAbort, { once: true });
-        }
-      });
+      await sleepWithAbort(pollIntervalMs, signal);
 
       const pollRes = await fetchFn(statusUrl, {
         method: 'GET',

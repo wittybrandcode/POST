@@ -175,6 +175,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           TAURI_ENV_TARGET_TRIPLE: x86_64-pc-windows-msvc
+          VITE_APP_BUILD_NUMBER: ${{ github.run_number }}
         with:
           tagName: ${{ steps.meta.outputs.release_tag }}
           releaseName: ${{ steps.meta.outputs.release_name }}

@@ -1,4 +1,5 @@
-import { Cloud, CloudOff, Loader2, LogIn, LogOut, RefreshCw } from 'lucide-react';
+import React from 'react';
+import { Check, Cloud, CloudOff, Copy, ExternalLink, Loader2, LogIn, LogOut, RefreshCw } from 'lucide-react';
 import { useFirebaseAuth } from './FirebaseProvider';
 import type { CloudSyncState } from '../hooks/useCloudArchiveSync';
 
@@ -20,15 +21,31 @@ export function CloudSyncControl({
     authReady,
     signingIn,
     desktopAuthPending,
+    desktopAuthUrl,
     authError,
     signInWithGoogle,
+    reopenDesktopAuthBrowser,
     cancelDesktopSignIn,
     signOutUser,
   } = useFirebaseAuth();
+  const [copiedLink, setCopiedLink] = React.useState(false);
 
   if (!authReady) {
     return null;
   }
+
+  const handleCopyAuthUrl = () => {
+    if (!desktopAuthUrl || !navigator.clipboard?.writeText) return;
+    void navigator.clipboard
+      .writeText(desktopAuthUrl)
+      .then(() => {
+        setCopiedLink(true);
+        window.setTimeout(() => setCopiedLink(false), 1800);
+      })
+      .catch(() => {
+        // Ignore clipboard denial inside sandboxed contexts
+      });
+  };
 
   const statusText =
     syncState === 'syncing'
@@ -74,14 +91,42 @@ export function CloudSyncControl({
             </span>
           </button>
           {desktopAuthPending && (
-            <button
-              type="button"
-              data-testid="cloud-signin-cancel-btn"
-              onClick={cancelDesktopSignIn}
-              className="w-full text-[10px] font-bold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white underline underline-offset-2 text-center"
-            >
-              إلغاء انتظار المتصفح
-            </button>
+            <div className="space-y-1">
+              {desktopAuthUrl && (
+                <div className="grid grid-cols-2 gap-1">
+                  <button
+                    type="button"
+                    data-testid="cloud-signin-reopen-btn"
+                    onClick={() => void reopenDesktopAuthBrowser()}
+                    className="post-press h-6 px-1.5 inline-flex items-center justify-center gap-1 text-[9.5px] font-bold bg-[#FFFFFF] dark:bg-[#27272C] hover:bg-[#EBEBEA] dark:hover:bg-[#313138] text-[#18181B] dark:text-white border border-[#E4E4E2] dark:border-[#3A3A44] rounded-none"
+                  >
+                    <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+                    <span>إعادة فتح المتصفح</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="cloud-signin-copy-btn"
+                    onClick={handleCopyAuthUrl}
+                    className="post-press h-6 px-1.5 inline-flex items-center justify-center gap-1 text-[9.5px] font-bold bg-[#FFFFFF] dark:bg-[#27272C] hover:bg-[#EBEBEA] dark:hover:bg-[#313138] text-[#18181B] dark:text-white border border-[#E4E4E2] dark:border-[#3A3A44] rounded-none"
+                  >
+                    {copiedLink ? (
+                      <Check className="w-2.5 h-2.5 text-[#047857] dark:text-[#34D399] shrink-0" />
+                    ) : (
+                      <Copy className="w-2.5 h-2.5 shrink-0" />
+                    )}
+                    <span>{copiedLink ? 'تم النسخ' : 'نسخ الرابط'}</span>
+                  </button>
+                </div>
+              )}
+              <button
+                type="button"
+                data-testid="cloud-signin-cancel-btn"
+                onClick={cancelDesktopSignIn}
+                className="w-full text-[10px] font-bold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white underline underline-offset-2 text-center"
+              >
+                إلغاء انتظار المتصفح
+              </button>
+            </div>
           )}
           {authError && (
             <div className="text-[10px] text-[#991B1B] dark:text-[#FCA5A5] leading-snug">

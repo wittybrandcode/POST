@@ -1,12 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  compareReleaseTag,
   compareSemver,
   computeDownloadPercent,
   createAppUpdaterController,
   createRuntimeTauriUpdaterBridge,
+  fetchLatestGitHubRelease,
   formatBytesCompact,
   isLikelyNetworkOfflineError,
+  isSafeReleaseUrl,
   sanitizeReleaseNotes,
   type TauriUpdaterBridge,
   type UpdateProgressEvent,
@@ -56,11 +59,80 @@ test('sanitizeReleaseNotes strips HTML and control characters and truncates safe
   assert.ok(sanitized.length <= 2501);
 });
 
-test('createAppUpdaterController stays inert when unsupported (web mode)', async () => {
-  const controller = createAppUpdaterController({ bridge: null });
-  assert.equal(controller.getState().isSupported, false);
+test('isSafeReleaseUrl restricts release links to official HTTPS GitHub hosts', () => {
+  assert.equal(isSafeReleaseUrl('https://github.com/wittybrandcode/POST/releases'), true);
+  assert.equal(
+    isSafeReleaseUrl('https://objects.githubusercontent.com/some/asset.exe'),
+    true,
+  );
+  assert.equal(isSafeReleaseUrl('http://github.com/wittybrandcode/POST'), false);
+  assert.equal(isSafeReleaseUrl('https://evil.example.com/POST.exe'), false);
+  assert.equal(isSafeReleaseUrl('javascript:alert(1)'), false);
+});
+
+test('compareReleaseTag handles semver and CI build tags accurately', () => {
+  assert.equal(compareReleaseTag('v1.1.0', '1.0.0', 0), 1);
+  assert.equal(compareReleaseTag('v1.1.0-build.2', '1.0.0', 0), 1);
+  assert.equal(compareReleaseTag('v1.0.0-build.12', '1.0.0', 5), 1);
+  assert.equal(compareReleaseTag('v1.0.0-build.5', '1.0.0', 5), 0);
+  assert.equal(compareReleaseTag('v1.0.0-build.3', '1.0.0', 5), -1);
+  assert.equal(compareReleaseTag('v1.0.0-build.12', '1.0.0', 0), 0);
+});
+
+test('fetchLatestGitHubRelease selects the setup .exe asset and sanitizes notes', async () => {
+  const release = await fetchLatestGitHubRelease('1.0.0', async () => {
+    return new Response(
+      JSON.stringify({
+        tag_name: 'v1.1.0-build.9',
+        body: '<b>تحديث جديد</b>\nإصلاح دخول الجيميل',
+        published_at: '2026-12-29T00:00:00Z',
+        html_url: 'https://github.com/wittybrandcode/POST/releases/tag/v1.1.0-build.9',
+        assets: [
+          {
+            name: 'POST_1.1.0_x64-setup.exe',
+            size: 73500000,
+            browser_download_url:
+              'https://github.com/wittybrandcode/POST/releases/download/v1.1.0-build.9/POST_1.1.0_x64-setup.exe',
+          },
+        ],
+      }),
+      { status: 200, headers: { 'Content-Type': 'application/json' } },
+    );
+  });
+
+  assert.ok(release);
+  assert.equal(release.version, '1.1.0-build.9');
+  assert.equal(release.source, 'github_release');
+  assert.equal(release.assetName, 'POST_1.1.0_x64-setup.exe');
+  assert.equal(release.assetSizeBytes, 73500000);
+  assert.equal(release.body, 'تحديث جديد\nإصلاح دخول الجيميل');
+});
+
+test('createAppUpdaterController checks GitHub Releases in web mode and opens prompt in any state', async () => {
+  const controller = createAppUpdaterController({
+    bridge: null,
+    currentVersion: '1.0.0',
+    buildNumber: 2,
+    fetchLatestRelease: async () => ({
+      version: '1.0.0-build.8',
+      currentVersion: '1.0.0',
+      date: '2026-12-29',
+      body: 'إصلاح دخول المكتب',
+      source: 'github_release',
+      releaseUrl: 'https://github.com/wittybrandcode/POST/releases/tag/v1.0.0-build.8',
+      downloadUrl:
+        'https://github.com/wittybrandcode/POST/releases/download/v1.0.0-build.8/POST_1.0.0_x64-setup.exe',
+      assetName: 'POST_1.0.0_x64-setup.exe',
+      assetSizeBytes: 70_000_000,
+    }),
+  });
+  assert.equal(controller.getState().isSupported, true);
+  controller.openPrompt();
+  assert.equal(controller.getState().promptOpen, true);
   const status = await controller.checkForUpdates({ silent: false });
-  assert.equal(status, 'idle');
+  assert.equal(status, 'available');
+  assert.equal(controller.getState().canAutoInstall, false);
+  assert.equal(controller.getState().availableUpdate?.source, 'github_release');
   const installRes = await controller.installUpdate();
   assert.equal(installRes.ok, false);
 });
@@ -83,7 +155,7 @@ test('silent startup check suppresses offline errors while manual check reports 
   assert.ok(controller.getState().errorMessageAr?.includes('الإنترنت'));
 });
 
-test('unconfigured signing key returns unconfigured state cleanly', async () => {
+test('unconfigured signing key falls back to GitHub Releases check cleanly', async () => {
   const bridge: TauriUpdaterBridge = {
     async checkForUpdate() {
       return {
@@ -94,10 +166,23 @@ test('unconfigured signing key returns unconfigured state cleanly', async () => 
     },
     async downloadAndInstall() {},
   };
-  const controller = createAppUpdaterController({ bridge });
+  const controller = createAppUpdaterController({
+    bridge,
+    currentVersion: '1.0.0',
+    fetchLatestRelease: async () => ({
+      version: '1.1.0',
+      currentVersion: '1.0.0',
+      date: '2026-12-29',
+      body: 'تحديث GitHub',
+      source: 'github_release',
+      releaseUrl: 'https://github.com/wittybrandcode/POST/releases/tag/v1.1.0',
+      downloadUrl: 'https://github.com/wittybrandcode/POST/releases/tag/v1.1.0',
+    }),
+  });
   const status = await controller.checkForUpdates();
-  assert.equal(status, 'unconfigured');
-  assert.equal(controller.getState().availableUpdate, null);
+  assert.equal(status, 'available');
+  assert.equal(controller.getState().canAutoInstall, false);
+  assert.equal(controller.getState().availableUpdate?.version, '1.1.0');
 });
 
 test('installUpdate strictly awaits onBeforeRestart flush before downloading and tracks progress', async () => {

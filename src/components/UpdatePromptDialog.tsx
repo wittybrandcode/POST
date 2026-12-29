@@ -2,16 +2,61 @@ import React from 'react';
 import {
   AlertTriangle,
   ArrowDownToLine,
+  CheckCircle2,
+  ExternalLink,
   Loader2,
+  RefreshCw,
   ShieldCheck,
   X,
 } from 'lucide-react';
+import { APP_RELEASES_URL, APP_REPO_SLUG, APP_REPO_URL } from '../constants/version';
 import { useAppUpdater } from '../hooks/useAppUpdater';
-import { formatBytesCompact } from '../utils/appUpdater';
+import { isDesktopRuntime } from '../utils/apiBase';
+import { formatBytesCompact, isSafeReleaseUrl } from '../utils/appUpdater';
+import { openExternalSafeUrl } from '../utils/desktopGoogleAuth';
+
+function formatVersionLabel(version: string, buildNumber: number): string {
+  const clean = version.trim().replace(/^v/i, '');
+  if (buildNumber > 0 && !/-build\./i.test(clean)) {
+    return `v${clean} (#${buildNumber})`;
+  }
+  return `v${clean}`;
+}
+
+function SafeExternalLinkButton({
+  href,
+  testId,
+  className,
+  children,
+}: {
+  href: string;
+  testId?: string;
+  className: string;
+  children: React.ReactNode;
+}) {
+  const safeHref = isSafeReleaseUrl(href) ? href : APP_RELEASES_URL;
+  const onDesktopClick = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isDesktopRuntime()) return;
+    e.preventDefault();
+    void openExternalSafeUrl(safeHref);
+  };
+  return (
+    <a
+      href={safeHref}
+      target="_blank"
+      rel="noopener noreferrer"
+      data-testid={testId}
+      onClick={onDesktopClick}
+      className={className}
+    >
+      {children}
+    </a>
+  );
+}
 
 /**
- * Quiet, unobtrusive bar alerting desktop users when a newer signed POST release
- * is available on GitHub Releases. Never renders in web browser mode.
+ * Quiet, unobtrusive bar alerting users when a newer POST release
+ * is available (signed Tauri update or public GitHub Release).
  */
 export function UpdateNotificationBar() {
   const { state, openPrompt, dismissBanner } = useAppUpdater();
@@ -40,7 +85,7 @@ export function UpdateNotificationBar() {
           <span dir="ltr" className="font-mono">
             v{state.availableUpdate.version}
           </span>
-          ) — تم التحقق من توفره عبر GitHub Releases.
+          ) — متاح الآن عبر GitHub Releases.
         </span>
       </div>
 
@@ -68,11 +113,12 @@ export function UpdateNotificationBar() {
 }
 
 /**
- * Explicit-consent update installation dialog (`role="alertdialog"`).
- * Shows release notes, pre-restart flush protection notice, and live download progress.
+ * Dual-mode update & version modal (`role="alertdialog"`).
+ * Handles signed Tauri auto-install, GitHub Releases manual download,
+ * checking, up-to-date, and error states from the sidebar footer and alert bar.
  */
 export function UpdatePromptDialog() {
-  const { state, installUpdate, closePrompt } = useAppUpdater();
+  const { state, checkForUpdates, installUpdate, closePrompt } = useAppUpdater();
 
   React.useEffect(() => {
     if (!state.promptOpen) return;
@@ -83,18 +129,32 @@ export function UpdatePromptDialog() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [closePrompt, state.promptOpen]);
 
-  if (!state.isSupported || !state.promptOpen || !state.availableUpdate) {
+  if (!state.isSupported || !state.promptOpen) {
     return null;
   }
 
   const update = state.availableUpdate;
+  const displayRelease = update ?? state.latestRelease;
   const isInstallingPhase =
     state.status === 'downloading' ||
     state.status === 'installing' ||
     state.status === 'restarting';
+  const isChecking = state.status === 'checking';
   const downloadedLabel = formatBytesCompact(state.downloadedBytes);
   const totalLabel = formatBytesCompact(state.totalBytes);
+  const assetSizeLabel = formatBytesCompact(displayRelease?.assetSizeBytes ?? null);
   const percent = state.progressPercent ?? 0;
+  const currentLabel = formatVersionLabel(state.currentVersion, state.buildNumber);
+  const downloadUrl =
+    update?.downloadUrl && isSafeReleaseUrl(update.downloadUrl)
+      ? update.downloadUrl
+      : update?.releaseUrl && isSafeReleaseUrl(update.releaseUrl)
+        ? update.releaseUrl
+        : APP_RELEASES_URL;
+
+  const dialogTitle = update
+    ? 'تحديث POST متاح الآن'
+    : 'إصدار POST والتحديثات';
 
   return (
     <div
@@ -108,7 +168,7 @@ export function UpdatePromptDialog() {
         aria-labelledby="update-prompt-title"
         data-testid="update-prompt-dialog"
         onClick={(e) => e.stopPropagation()}
-        className="post-modal-in w-full max-w-[460px] max-h-[90vh] flex flex-col bg-white dark:bg-[#202024] border border-[#E4E4E2] dark:border-[#2C2C33] shadow-2xl overflow-hidden"
+        className="post-modal-in w-full max-w-[470px] max-h-[90vh] flex flex-col bg-white dark:bg-[#202024] border border-[#E4E4E2] dark:border-[#2C2C33] shadow-2xl overflow-hidden"
       >
         {/* Header */}
         <div className="px-4 py-3 border-b border-[#E4E4E2] dark:border-[#2C2C33] flex items-center justify-between gap-2 bg-[#F6F6F5] dark:bg-[#18181B] shrink-0">
@@ -118,7 +178,7 @@ export function UpdatePromptDialog() {
               id="update-prompt-title"
               className="text-[13.5px] font-extrabold text-[#18181B] dark:text-white truncate"
             >
-              تحديث POST متاح الآن
+              {dialogTitle}
             </h2>
           </div>
 
@@ -136,45 +196,115 @@ export function UpdatePromptDialog() {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-4 space-y-3">
+          {/* Version summary bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33]">
             <div className="text-[11.5px] font-bold text-[#18181B] dark:text-white tabular-nums">
-              <span dir="ltr" className="font-mono text-[#52525B] dark:text-[#A1A1AA]">
-                v{update.currentVersion}
-              </span>
-              <span className="mx-2 text-[#F40009]">←</span>
-              <span dir="ltr" className="font-mono">
-                v{update.version}
-              </span>
+              {update ? (
+                <>
+                  <span dir="ltr" className="font-mono text-[#52525B] dark:text-[#A1A1AA]">
+                    {currentLabel}
+                  </span>
+                  <span className="mx-2 text-[#F40009]">←</span>
+                  <span dir="ltr" className="font-mono">
+                    v{update.version}
+                  </span>
+                </>
+              ) : (
+                <span>
+                  الإصدار المثبّت:{' '}
+                  <span dir="ltr" className="font-mono">
+                    {currentLabel}
+                  </span>
+                </span>
+              )}
             </div>
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#047857] dark:text-[#34D399]">
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-              <span>محمي بالتوقيع الرقمي</span>
-            </span>
+            {update && state.canAutoInstall ? (
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#047857] dark:text-[#34D399]">
+                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                <span>محمي بالتوقيع الرقمي</span>
+              </span>
+            ) : (
+              <SafeExternalLinkButton
+                href={APP_REPO_URL}
+                className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#F40009] dark:hover:text-[#F40009] transition-colors"
+              >
+                <span dir="ltr">{APP_REPO_SLUG}</span>
+                <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+              </SafeExternalLinkButton>
+            )}
           </div>
 
-          {/* Release Notes */}
-          <div className="space-y-1">
-            <div className="text-[11px] font-extrabold text-[#18181B] dark:text-white">
-              ملخص التغييرات
-            </div>
+          {/* Checking state */}
+          {isChecking && (
             <div
-              data-testid="update-release-notes"
-              className="max-h-40 overflow-y-auto px-3 py-2 bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33] text-[11px] leading-relaxed text-[#3F3F46] dark:text-[#D4D4D8] whitespace-pre-wrap"
+              data-testid="update-dialog-checking"
+              className="px-3 py-2.5 bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33] flex items-center gap-2 text-[11px] font-semibold text-[#18181B] dark:text-white"
             >
-              {update.body || 'تحسينات عامة واستقرار وأمان في نسخة سطح المكتب.'}
+              <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F40009] shrink-0" />
+              <span>جارٍ التحقق من آخر إصدار متاح على GitHub Releases…</span>
             </div>
-          </div>
+          )}
 
-          {/* Data-safety guarantee */}
-          <div className="px-3 py-2 bg-[#ECFDF5] dark:bg-[#12261F] border border-[#A7F3D0] dark:border-[#1E4738] flex items-start gap-2 text-[10.5px] font-semibold text-[#047857] dark:text-[#34D399]">
-            <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            <span>
-              سيتم حفظ جميع الجلسات وملف العمل المحلي تلقائياً قبل التثبيت وإعادة
-              التشغيل لضمان سلامة بياناتك بالكامل.
-            </span>
-          </div>
+          {/* Up-to-date status */}
+          {!update && state.status === 'up_to_date' && (
+            <div
+              data-testid="update-dialog-up-to-date"
+              className="px-3 py-2 bg-[#ECFDF5] dark:bg-[#12261F] border border-[#A7F3D0] dark:border-[#1E4738] flex items-start gap-2 text-[11px] font-semibold text-[#047857] dark:text-[#34D399]"
+            >
+              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                أنت على أحدث إصدار متاح حالياً
+                {displayRelease ? (
+                  <>
+                    {' '}
+                    (<span dir="ltr" className="font-mono">v{displayRelease.version}</span>).
+                  </>
+                ) : (
+                  '.'
+                )}
+              </span>
+            </div>
+          )}
 
-          {/* Download / install progress */}
+          {/* Release Notes & asset metadata */}
+          {displayRelease && (
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-[11px] font-extrabold text-[#18181B] dark:text-white">
+                  {update ? 'ملخص التغييرات' : `آخر إصدار منشور (v${displayRelease.version})`}
+                </span>
+                {displayRelease.assetName && (
+                  <span
+                    dir="ltr"
+                    className="text-[10px] font-mono text-[#52525B] dark:text-[#A1A1AA] tabular-nums"
+                  >
+                    {displayRelease.assetName}
+                    {assetSizeLabel ? ` · ${assetSizeLabel}` : ''}
+                  </span>
+                )}
+              </div>
+              <div
+                data-testid="update-release-notes"
+                className="max-h-40 overflow-y-auto px-3 py-2 bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33] text-[11px] leading-relaxed text-[#3F3F46] dark:text-[#D4D4D8] whitespace-pre-wrap"
+              >
+                {displayRelease.body || 'تحسينات عامة واستقرار وأمان في نسخة سطح المكتب.'}
+              </div>
+            </div>
+          )}
+
+          {/* Data-safety guarantee for available update */}
+          {update && (
+            <div className="px-3 py-2 bg-[#ECFDF5] dark:bg-[#12261F] border border-[#A7F3D0] dark:border-[#1E4738] flex items-start gap-2 text-[10.5px] font-semibold text-[#047857] dark:text-[#34D399]">
+              <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>
+                {state.canAutoInstall
+                  ? 'سيتم حفظ جميع الجلسات وملف العمل المحلي تلقائياً قبل التثبيت وإعادة التشغيل لضمان سلامة بياناتك بالكامل.'
+                  : 'التنزيل مباشرةً من GitHub Releases الرسمي. جميع جلساتك وإعداداتك المحلية محفوظة عند تثبيت الإصدار الجديد فوق النسخة الحالية.'}
+              </span>
+            </div>
+          )}
+
+          {/* Download / install progress (signed Tauri updater) */}
           {isInstallingPhase && (
             <div
               data-testid="update-progress-section"
@@ -236,31 +366,72 @@ export function UpdatePromptDialog() {
         </div>
 
         {/* Footer */}
-        <div className="px-4 py-2.5 bg-[#F6F6F5] dark:bg-[#18181B] border-t border-[#E4E4E2] dark:border-[#2C2C33] flex flex-wrap items-center justify-end gap-1.5 shrink-0">
-          <button
-            type="button"
-            data-testid="update-later-btn"
-            disabled={isInstallingPhase}
-            onClick={closePrompt}
-            className="post-press h-8 px-3 text-[11px] font-bold bg-[#EBEBEA] dark:bg-[#313138] hover:bg-[#DCDCD9] dark:hover:bg-[#3F3F46] text-[#18181B] dark:text-white border-0 rounded-none disabled:opacity-45"
+        <div className="px-4 py-2.5 bg-[#F6F6F5] dark:bg-[#18181B] border-t border-[#E4E4E2] dark:border-[#2C2C33] flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <SafeExternalLinkButton
+            href={APP_RELEASES_URL}
+            testId="update-open-releases-link"
+            className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white underline underline-offset-2"
           >
-            لاحقاً
-          </button>
+            <span>صفحة الإصدارات على GitHub</span>
+            <ExternalLink className="w-3 h-3 shrink-0" />
+          </SafeExternalLinkButton>
 
-          <button
-            type="button"
-            data-testid="update-install-now-btn"
-            disabled={isInstallingPhase}
-            onClick={() => void installUpdate()}
-            className="post-press h-8 px-3.5 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#F40009] hover:bg-[#D60008] text-white border-0 rounded-none disabled:opacity-55"
-          >
-            {isInstallingPhase ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <ArrowDownToLine className="w-3.5 h-3.5" />
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!update && (
+              <button
+                type="button"
+                data-testid="update-recheck-btn"
+                disabled={isChecking || isInstallingPhase}
+                onClick={() => void checkForUpdates({ silent: false })}
+                className="post-press h-8 px-3 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#18181B] dark:bg-white text-white dark:text-[#18181B] hover:bg-[#3F3F46] dark:hover:bg-[#E4E4E7] border-0 rounded-none disabled:opacity-50"
+              >
+                {isChecking ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RefreshCw className="w-3.5 h-3.5" />
+                )}
+                <span>التحقق الآن</span>
+              </button>
             )}
-            <span>تثبيت وإعادة التشغيل الآن</span>
-          </button>
+
+            <button
+              type="button"
+              data-testid="update-later-btn"
+              disabled={isInstallingPhase}
+              onClick={closePrompt}
+              className="post-press h-8 px-3 text-[11px] font-bold bg-[#EBEBEA] dark:bg-[#313138] hover:bg-[#DCDCD9] dark:hover:bg-[#3F3F46] text-[#18181B] dark:text-white border-0 rounded-none disabled:opacity-45"
+            >
+              {update ? 'لاحقاً' : 'إغلاق'}
+            </button>
+
+            {update && state.canAutoInstall && (
+              <button
+                type="button"
+                data-testid="update-install-now-btn"
+                disabled={isInstallingPhase}
+                onClick={() => void installUpdate()}
+                className="post-press h-8 px-3.5 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#F40009] hover:bg-[#D60008] text-white border-0 rounded-none disabled:opacity-55"
+              >
+                {isInstallingPhase ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <ArrowDownToLine className="w-3.5 h-3.5" />
+                )}
+                <span>تثبيت وإعادة التشغيل الآن</span>
+              </button>
+            )}
+
+            {update && !state.canAutoInstall && (
+              <SafeExternalLinkButton
+                href={downloadUrl}
+                testId="update-download-github-btn"
+                className="post-press h-8 px-3.5 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#F40009] hover:bg-[#D60008] text-white border-0 rounded-none"
+              >
+                <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
+                <span>تنزيل الإصدار الجديد من GitHub</span>
+              </SafeExternalLinkButton>
+            )}
+          </div>
         </div>
       </div>
     </div>

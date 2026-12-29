@@ -17,10 +17,12 @@ export interface FirebaseAuthContextValue {
   authReady: boolean;
   signingIn: boolean;
   desktopAuthPending: boolean;
+  desktopAuthUrl: string | null;
   authError: string | null;
   /** Short-lived Google Drive OAuth access token kept strictly in JS memory. */
   driveAccessToken: string | null;
   signInWithGoogle: () => Promise<string | null>;
+  reopenDesktopAuthBrowser: () => Promise<void>;
   cancelDesktopSignIn: () => void;
   clearDriveToken: () => void;
   signOutUser: () => Promise<void>;
@@ -43,6 +45,7 @@ export function FirebaseProvider({
   const [authReady, setAuthReady] = React.useState(false);
   const [signingIn, setSigningIn] = React.useState(false);
   const [desktopAuthPending, setDesktopAuthPending] = React.useState(false);
+  const [desktopAuthUrl, setDesktopAuthUrl] = React.useState<string | null>(null);
   const [authError, setAuthError] = React.useState<string | null>(null);
   const [driveAccessToken, setDriveAccessToken] = React.useState<string | null>(
     inMemoryDriveToken,
@@ -77,8 +80,19 @@ export function FirebaseProvider({
     desktopAbortRef.current?.abort();
     desktopAbortRef.current = null;
     setDesktopAuthPending(false);
+    setDesktopAuthUrl(null);
     setSigningIn(false);
   }, []);
+
+  const reopenDesktopAuthBrowser = React.useCallback(async () => {
+    if (!desktopAuthUrl) return;
+    try {
+      const { openExternalSafeUrl } = await import('../utils/desktopGoogleAuth');
+      await openExternalSafeUrl(desktopAuthUrl);
+    } catch {
+      setAuthError('تعذر إعادة فتح المتصفح تلقائياً — انسخ الرابط وألصقه في المتصفح.');
+    }
+  }, [desktopAuthUrl]);
 
   const signInWithGoogle = React.useCallback(async (): Promise<string | null> => {
     const desktop = isDesktopRuntime();
@@ -90,9 +104,13 @@ export function FirebaseProvider({
       const controller = new AbortController();
       desktopAbortRef.current = controller;
       setDesktopAuthPending(true);
+      setDesktopAuthUrl(null);
       try {
         const tokens = await runDesktopGoogleBrowserAuth({
           signal: controller.signal,
+          onBrowserUrlReady: (url) => {
+            setDesktopAuthUrl(url);
+          },
         });
         if (!tokens.idToken && !tokens.accessToken) {
           setAuthError('لم يُرجع Google رمز تحقق صالحاً.');
@@ -102,7 +120,22 @@ export function FirebaseProvider({
           tokens.idToken ?? null,
           tokens.accessToken ?? null,
         );
-        await signInWithCredential(auth, credential);
+        try {
+          await signInWithCredential(auth, credential);
+        } catch (credErr) {
+          const credCode =
+            credErr && typeof credErr === 'object' && 'code' in credErr
+              ? String((credErr as { code?: unknown }).code)
+              : '';
+          if (credCode === 'auth/invalid-credential' && tokens.idToken && tokens.accessToken) {
+            await signInWithCredential(
+              auth,
+              GoogleAuthProvider.credential(tokens.idToken),
+            );
+          } else {
+            throw credErr;
+          }
+        }
         inMemoryDriveToken = tokens.accessToken ?? null;
         setDriveAccessToken(tokens.accessToken ?? null);
         return tokens.accessToken ?? null;
@@ -130,6 +163,7 @@ export function FirebaseProvider({
           desktopAbortRef.current = null;
         }
         setDesktopAuthPending(false);
+        setDesktopAuthUrl(null);
         setSigningIn(false);
       }
     }
@@ -181,9 +215,11 @@ export function FirebaseProvider({
       authReady,
       signingIn,
       desktopAuthPending,
+      desktopAuthUrl,
       authError,
       driveAccessToken,
       signInWithGoogle,
+      reopenDesktopAuthBrowser,
       cancelDesktopSignIn,
       clearDriveToken,
       signOutUser,
@@ -196,7 +232,9 @@ export function FirebaseProvider({
       clearAuthError,
       clearDriveToken,
       desktopAuthPending,
+      desktopAuthUrl,
       driveAccessToken,
+      reopenDesktopAuthBrowser,
       signInWithGoogle,
       signOutUser,
       signingIn,

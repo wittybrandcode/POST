@@ -119,7 +119,7 @@ export function UpdateCheckerCard({
         </div>
 
         <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#047857] dark:text-[#34D399] shrink-0">
-          توقيع رقمي
+          {state.canAutoInstall ? 'توقيع رقمي' : 'GitHub Releases'}
         </span>
       </div>
 
@@ -164,7 +164,11 @@ export function UpdateCheckerCard({
           className="px-2.5 py-1.5 text-[10.5px] flex items-center gap-1.5 bg-[#ECFDF5] dark:bg-[#12261F] text-[#047857] dark:text-[#34D399] border border-[#A7F3D0] dark:border-[#1E4738]"
         >
           <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-          <span>أنت تستخدم أحدث إصدار موقّع من POST.</span>
+          <span>
+            {state.canAutoInstall
+              ? 'أنت تستخدم أحدث إصدار موقّع من POST.'
+              : 'أنت تستخدم أحدث إصدار متاح من POST.'}
+          </span>
         </div>
       )}
 

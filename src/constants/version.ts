@@ -1,7 +1,20 @@
 /**
- * Single source of truth for the unified POST release version.
+ * Single source of truth for the unified POST release version and repository metadata.
  * Keep in sync with `package.json` ("1.0.0") and the constitution baseline ("1.0").
  */
 export const APP_VERSION = '1.0' as const;
 export const APP_SEMVER = '1.0.0' as const;
 export const APP_RELEASE_LABEL = 'POST V1.0' as const;
+export const APP_REPO_SLUG = 'wittybrandcode/POST' as const;
+export const APP_REPO_URL = `https://github.com/${APP_REPO_SLUG}` as const;
+export const APP_RELEASES_URL = `${APP_REPO_URL}/releases` as const;
+export const APP_LATEST_RELEASE_API = `https://api.github.com/repos/${APP_REPO_SLUG}/releases/latest` as const;
+
+export function getAppBuildNumber(): number {
+  const env = (import.meta as { env?: Record<string, string | undefined> }).env;
+  const raw = env?.VITE_APP_BUILD_NUMBER?.trim();
+  if (!raw) return 0;
+  const num = Number.parseInt(raw, 10);
+  return Number.isInteger(num) && num > 0 ? num : 0;
+}
+

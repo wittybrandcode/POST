@@ -4,6 +4,7 @@ import { createDesktopAuthStore } from './desktopAuthRoutes.ts';
 import {
   isLoopbackRemoteAddress,
   resolveServerResourcesDir,
+  stripWindowsVerbatimPrefix,
 } from '../desktopEnv.ts';
 
 test('desktopAuthStore enforces single-use pollToken delivery and rejects tampering', () => {
@@ -101,4 +102,16 @@ test('resolveServerResourcesDir falls back to Tauri _up_ layout and checks loopb
   assert.equal(isLoopbackRemoteAddress('::ffff:127.0.0.1'), true);
   assert.equal(isLoopbackRemoteAddress('192.168.1.5'), false);
   assert.equal(isLoopbackRemoteAddress('8.8.8.8'), false);
+});
+
+test('stripWindowsVerbatimPrefix removes Tauri Windows extended-length path prefixes', () => {
+  assert.equal(
+    stripWindowsVerbatimPrefix('\\\\?\\C:\\Program Files\\POST'),
+    'C:\\Program Files\\POST',
+  );
+  assert.equal(
+    stripWindowsVerbatimPrefix('\\\\?\\UNC\\server\\share\\POST'),
+    '\\\\server\\share\\POST',
+  );
+  assert.equal(stripWindowsVerbatimPrefix('/opt/post'), '/opt/post');
 });

@@ -9,8 +9,8 @@ test('formatFirebaseAuthErrorAr suppresses user-cancelled popups', () => {
 
 test('formatFirebaseAuthErrorAr returns desktop-specific guidance for unauthorized-domain and WebView failures', () => {
   const unauthDesktop = formatFirebaseAuthErrorAr('auth/unauthorized-domain', true);
-  assert.ok(unauthDesktop?.includes('tauri.localhost'));
-  assert.ok(unauthDesktop?.includes('.post.json'));
+  assert.ok(unauthDesktop?.includes('localhost'));
+  assert.ok(unauthDesktop?.includes('Authorized Domains'));
 
   const unsupported = formatFirebaseAuthErrorAr(
     'auth/operation-not-supported-in-this-environment',
@@ -19,7 +19,10 @@ test('formatFirebaseAuthErrorAr returns desktop-specific guidance for unauthoriz
   assert.ok(unsupported?.includes('WebView'));
 
   const internalDesktop = formatFirebaseAuthErrorAr('auth/internal-error', true);
-  assert.ok(internalDesktop?.includes('.post.json'));
+  assert.ok(internalDesktop?.includes('WebView'));
+
+  const invalidCred = formatFirebaseAuthErrorAr('auth/invalid-credential', true);
+  assert.ok(invalidCred?.includes('Google'));
 });
 
 test('formatFirebaseAuthErrorAr preserves explicit error codes for diagnostics', () => {

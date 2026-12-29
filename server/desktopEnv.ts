@@ -18,6 +18,22 @@ export function resolveServerHost(env: NodeJS.ProcessEnv = process.env): string 
 }
 
 /**
+ * Strips Windows verbatim extended-length path prefixes (`\\?\` or `\\?\UNC\`)
+ * returned by Tauri v2 `resource_dir()` so Node/Bun `fs` and Express `sendFile`
+ * resolve bundled resources reliably on Windows.
+ */
+export function stripWindowsVerbatimPrefix(rawPath: string): string {
+  const trimmed = rawPath.trim();
+  if (trimmed.startsWith('\\\\?\\UNC\\') || trimmed.startsWith('\\\\?\\unc\\')) {
+    return `\\\\${trimmed.slice(8)}`;
+  }
+  if (trimmed.startsWith('\\\\?\\')) {
+    return trimmed.slice(4);
+  }
+  return trimmed;
+}
+
+/**
  * Resolves the directory containing `ALGERIA_EDITORIAL_LINE/`, `editorial-lexicon/`,
  * and `dist/`. Honors `POST_RESOURCES_DIR` for Tauri bundled resources and safely
  * handles running the compiled server from `dist-server/server.js`.
@@ -29,7 +45,8 @@ export function resolveServerResourcesDir(
 ): string {
   const envDir = env.POST_RESOURCES_DIR?.trim();
   if (envDir) {
-    const resolvedEnv = path.resolve(envDir);
+    const cleanedEnv = stripWindowsVerbatimPrefix(envDir);
+    const resolvedEnv = path.resolve(cleanedEnv);
     if (existsFn(path.join(resolvedEnv, 'ALGERIA_EDITORIAL_LINE'))) {
       return resolvedEnv;
     }

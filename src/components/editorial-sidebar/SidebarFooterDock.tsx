@@ -1,5 +1,17 @@
 import React from 'react';
-import { BookOpen, ChevronLeft, Database, HardDrive, SlidersHorizontal } from 'lucide-react';
+import {
+  ArrowDownToLine,
+  BookOpen,
+  ChevronLeft,
+  Database,
+  ExternalLink,
+  HardDrive,
+  SlidersHorizontal,
+} from 'lucide-react';
+import { APP_REPO_SLUG, APP_REPO_URL } from '../../constants/version';
+import { useAppUpdater } from '../../hooks/useAppUpdater';
+import { isDesktopRuntime } from '../../utils/apiBase';
+import { openExternalSafeUrl } from '../../utils/desktopGoogleAuth';
 import { CloudSyncControl } from '../CloudSyncControl';
 import type { CloudSyncState } from '../../hooks/useCloudArchiveSync';
 import type { WorkspaceStorageKind } from '../../utils/workspace-storage';
@@ -39,12 +51,27 @@ export function SidebarFooterDock({
   onOpenRules,
   onCloseMobile,
 }: SidebarFooterDockProps) {
+  const { state: updaterState, checkForUpdates, openPrompt } = useAppUpdater();
   const isLocalFile = storageKind === 'web_file' || storageKind === 'tauri_file';
   const badgeText = isLocalFile
     ? storageFileName
       ? `ملف: ${storageFileName}`
       : 'ملف محلي'
     : 'التخزين: المتصفح';
+
+  const handleOpenRepo = (e: React.MouseEvent<HTMLAnchorElement>) => {
+    if (!isDesktopRuntime()) return;
+    e.preventDefault();
+    void openExternalSafeUrl(APP_REPO_URL);
+  };
+
+  const handleVersionClick = () => {
+    openPrompt();
+    if (updaterState.status === 'idle') {
+      void checkForUpdates({ silent: false });
+    }
+    onCloseMobile();
+  };
 
   return (
     <div className="p-2 bg-[#E4E4E2] dark:bg-[#1B1B1E] space-y-1 shrink-0">
@@ -137,6 +164,54 @@ export function SidebarFooterDock({
         </div>
         <ChevronLeft className="w-3 h-3 text-[#71717A] dark:text-[#A1A1AA] group-hover:text-[#18181B] dark:group-hover:text-white transition-colors shrink-0" />
       </button>
+
+      {/* Bottom repository link, version number & update indicator */}
+      <div
+        data-testid="sidebar-app-footer"
+        className="pt-1 mt-0.5 border-t border-[#D4D4D0] dark:border-[#2C2C33] px-1 flex items-center justify-between gap-1.5 text-[9.5px]"
+      >
+        <a
+          href={APP_REPO_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-testid="sidebar-repo-link"
+          onClick={handleOpenRepo}
+          title="فتح المستودع الرسمي على GitHub"
+          className="inline-flex items-center gap-1 min-w-0 font-mono font-semibold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white transition-colors"
+        >
+          <ExternalLink className="w-2.5 h-2.5 shrink-0" />
+          <span dir="ltr" className="truncate">
+            {APP_REPO_SLUG}
+          </span>
+        </a>
+
+        <div className="flex items-center gap-1 shrink-0">
+          {updaterState.availableUpdate ? (
+            <button
+              type="button"
+              data-testid="sidebar-update-badge"
+              onClick={handleVersionClick}
+              title={`يتوفر إصدار جديد v${updaterState.availableUpdate.version}`}
+              className="post-press px-1.5 py-0.5 inline-flex items-center gap-1 bg-[#F40009] hover:bg-[#D60008] text-white text-[9px] font-bold border-0 rounded-none whitespace-nowrap"
+            >
+              <ArrowDownToLine className="w-2.5 h-2.5 shrink-0" />
+              <span>تحديث متاح</span>
+            </button>
+          ) : null}
+
+          <button
+            type="button"
+            data-testid="sidebar-version-btn"
+            onClick={handleVersionClick}
+            title="عرض رقم النسخة والتحقق من التحديثات"
+            className="font-mono font-bold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white bg-transparent border-0 p-0 cursor-pointer tabular-nums transition-colors"
+            dir="ltr"
+          >
+            v{updaterState.currentVersion}
+            {updaterState.buildNumber > 0 ? ` · #${updaterState.buildNumber}` : ''}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
