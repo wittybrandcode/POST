@@ -9,6 +9,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useFirebaseAuth } from '../FirebaseProvider';
+import { isDesktopRuntime } from '../../utils/apiBase';
 import {
   deleteDriveArchiveFile,
   findDriveArchiveFile,
@@ -313,6 +314,20 @@ export function DriveSyncCard() {
       </div>
 
       {!driveAccessToken ? (
+        isDesktopRuntime() ? (
+          <div
+            data-testid="drive-desktop-note"
+            className="px-2.5 py-2 bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33] text-[10.5px] leading-relaxed text-[#52525B] dark:text-[#A1A1AA]"
+          >
+            ربط Google Drive عبر نافذة OAuth المنبثقة متاح من نسخة المتصفح، لأن
+            WebView سطح المكتب يحظر نوافذ دخول Google. للمزامنة التلقائية في
+            نسخة Windows احفظ ملف{' '}
+            <span dir="ltr" className="font-mono font-bold text-[#18181B] dark:text-white">
+              .post.json
+            </span>{' '}
+            من البطاقة أعلاه داخل مجلد Google Drive أو OneDrive على جهازك.
+          </div>
+        ) : (
         <button
           type="button"
           data-testid="drive-connect-btn"
@@ -346,6 +361,7 @@ export function DriveSyncCard() {
           </svg>
           <span>{signingIn || busy ? 'جاري الربط...' : 'ربط Google Drive لمزامنة الأرشيف'}</span>
         </button>
+        )
       ) : (
         <div className="flex flex-wrap items-center gap-1.5">
           <button

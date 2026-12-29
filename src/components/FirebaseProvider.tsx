@@ -7,6 +7,8 @@ import {
   type User,
 } from 'firebase/auth';
 import { auth, googleProvider } from '../firebase';
+import { isDesktopRuntime } from '../utils/apiBase';
+import { formatFirebaseAuthErrorAr } from '../utils/firebaseAuthError';
 
 export interface FirebaseAuthContextValue {
   user: User | null;
@@ -63,6 +65,17 @@ export function FirebaseProvider({
   }, []);
 
   const signInWithGoogle = React.useCallback(async (): Promise<string | null> => {
+    const desktop = isDesktopRuntime();
+    if (desktop) {
+      setAuthError(
+        formatFirebaseAuthErrorAr(
+          'auth/operation-not-supported-in-this-environment',
+          true,
+        ),
+      );
+      return null;
+    }
+
     setSigningIn(true);
     setAuthError(null);
     try {
@@ -77,18 +90,9 @@ export function FirebaseProvider({
         err && typeof err === 'object' && 'code' in err
           ? String((err as { code?: unknown }).code)
           : '';
-      if (
-        code === 'auth/popup-closed-by-user' ||
-        code === 'auth/cancelled-popup-request'
-      ) {
-        return null;
-      }
-      if (code === 'auth/popup-blocked') {
-        setAuthError(
-          'حظر المتصفح نافذة تسجيل الدخول — اسمح بالنوافذ المنبثقة ثم أعد المحاولة.',
-        );
-      } else {
-        setAuthError('تعذر تسجيل الدخول بحساب Google حالياً. حاول مرة أخرى.');
+      const message = formatFirebaseAuthErrorAr(code, desktop);
+      if (message) {
+        setAuthError(message);
       }
       return null;
     } finally {
