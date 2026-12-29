@@ -535,6 +535,7 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .invoke_handler(tauri::generate_handler![
             get_sidecar_base_url,
+            get_sidecar_last_error,
             post_open_external_url,
             post_pick_save_path,
             post_pick_open_path,
