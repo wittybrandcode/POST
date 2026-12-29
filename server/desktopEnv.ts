@@ -101,6 +101,25 @@ export function isLoopbackRemoteAddress(rawIp: string | undefined): boolean {
   );
 }
 
+/**
+ * Firebase-authorized origins allowed strictly for relaying one-time desktop auth tokens
+ * back to `http://127.0.0.1:<port>/api/auth/desktop/complete*`. Never granted general API access.
+ */
+export const DESKTOP_AUTH_BRIDGE_ORIGINS = [
+  'https://ais-dev-oh2sbzfp6qn5rplxbv2dth-372087379430.europe-west3.run.app',
+  'https://ais-pre-oh2sbzfp6qn5rplxbv2dth-372087379430.europe-west3.run.app',
+  'https://ais-mob-oh2sbzfp6qn5rplxbv2dth-372087379430.europe-west3.run.app',
+] as const;
+
+export function isAllowedDesktopAuthRelayOrigin(
+  origin: string | undefined,
+): boolean {
+  if (!origin) return false;
+  const trimmed = origin.trim().toLowerCase();
+  if (isAllowedDesktopOrigin(trimmed)) return true;
+  return DESKTOP_AUTH_BRIDGE_ORIGINS.some((allowed) => allowed === trimmed);
+}
+
 export function createDesktopCorsMiddleware(
   env: NodeJS.ProcessEnv = process.env,
 ): (req: Request, res: Response, next: NextFunction) => void {

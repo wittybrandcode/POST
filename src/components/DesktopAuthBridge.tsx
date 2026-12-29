@@ -11,6 +11,10 @@ import {
 } from 'lucide-react';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { auth, googleProvider } from '../firebase';
+import {
+  buildAuthorizedBridgeUrl,
+  parseValidLoopbackPort,
+} from '../utils/desktopGoogleAuth';
 import { formatFirebaseAuthErrorAr } from '../utils/firebaseAuthError';
 import { PostLogo } from './PostLogo';
 
@@ -22,20 +26,69 @@ const RECOVERABLE_POPUP_ERROR_CODES = new Set([
   'auth/network-request-failed',
 ]);
 
+function submitLoopbackFormFallback(
+  port: number,
+  payload: {
+    sessionId: string;
+    idToken: string | null;
+    accessToken: string | null;
+  },
+): void {
+  const form = document.createElement('form');
+  form.method = 'POST';
+  form.action = `http://127.0.0.1:${port}/api/auth/desktop/complete-form`;
+  form.style.display = 'none';
+
+  const appendField = (name: string, value: string) => {
+    const input = document.createElement('input');
+    input.type = 'hidden';
+    input.name = name;
+    input.value = value;
+    form.appendChild(input);
+  };
+
+  appendField('sessionId', payload.sessionId);
+  if (payload.idToken) appendField('idToken', payload.idToken);
+  if (payload.accessToken) appendField('accessToken', payload.accessToken);
+
+  document.body.appendChild(form);
+  form.submit();
+}
+
 /**
  * Focused RTL system-browser OAuth bridge rendered at `/desktop-auth?session=<nonce>`.
- * Runs inside the user's real browser (Chrome/Edge/Firefox) so Google OAuth popups
- * succeed cleanly, then relays short-lived tokens strictly back to the local loopback sidecar.
+ * Works both directly on `http://localhost:<port>` (when `localhost` is authorized in Firebase)
+ * and via the authorized HTTPS bridge (`?session=<nonce>&port=<port>`) relaying one-time tokens
+ * strictly back to `http://127.0.0.1:<port>`.
  */
 export function DesktopAuthBridge() {
-  const sessionId = React.useMemo(() => {
-    if (typeof window === 'undefined') return '';
-    return new URLSearchParams(window.location.search).get('session')?.trim() ?? '';
+  const params = React.useMemo(() => {
+    if (typeof window === 'undefined') return new URLSearchParams();
+    return new URLSearchParams(window.location.search);
   }, []);
+
+  const isDoneParam = params.get('done') === '1';
+  const isRelayErrorParam = params.get('relayError') === '1';
+  const sessionId = params.get('session')?.trim() ?? '';
+  const relayPort = React.useMemo(
+    () => parseValidLoopbackPort(params.get('port')),
+    [params],
+  );
   const currentHost =
     typeof window !== 'undefined' && window.location.hostname
       ? window.location.hostname
       : 'localhost';
+  const currentPort =
+    typeof window !== 'undefined' ? window.location.port : '';
+  const isLocalHost = currentHost === 'localhost' || currentHost === '127.0.0.1';
+  const authorizedBridgeUrl = React.useMemo(
+    () =>
+      isLocalHost && sessionId
+        ? buildAuthorizedBridgeUrl(sessionId, currentPort)
+        : null,
+    [currentPort, isLocalHost, sessionId],
+  );
+
   const firebaseProjectId =
     (firebaseConfig as { projectId?: string }).projectId?.trim() ?? '';
   const firebaseAuthSettingsUrl = firebaseProjectId
@@ -43,19 +96,29 @@ export function DesktopAuthBridge() {
     : 'https://console.firebase.google.com/';
 
   const [state, setState] = React.useState<'idle' | 'working' | 'done' | 'error'>(
-    sessionId ? 'idle' : 'error',
+    isDoneParam ? 'done' : isRelayErrorParam || !sessionId ? 'error' : 'idle',
   );
   const [errorCode, setErrorCode] = React.useState<string>('');
   const [errorMsg, setErrorMsg] = React.useState<string | null>(
-    sessionId ? null : 'رابط جلسة تسجيل الدخول غير مكتمل. أعد المحاولة من تطبيق POST.',
+    isDoneParam
+      ? null
+      : isRelayErrorParam
+        ? 'انتهت صلاحية جلسة الدخول المحلية أو تم استخدامها مسبقاً. ابدأ الدخول مجدداً من تطبيق POST.'
+        : sessionId
+          ? null
+          : 'رابط جلسة تسجيل الدخول غير مكتمل. أعد المحاولة من تطبيق POST.',
   );
   const [copiedDomain, setCopiedDomain] = React.useState(false);
+
+  const completeEndpointBase = relayPort
+    ? `http://127.0.0.1:${relayPort}`
+    : '';
 
   const reportErrorToDesktop = React.useCallback(
     async (code: string, message: string) => {
       if (!sessionId) return;
       try {
-        await fetch('/api/auth/desktop/complete', {
+        await fetch(`${completeEndpointBase}/api/auth/desktop/complete`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -68,7 +131,7 @@ export function DesktopAuthBridge() {
         // Ignore reporting errors when desktop window is already closed
       }
     },
-    [sessionId],
+    [completeEndpointBase, sessionId],
   );
 
   const handleCopyDomain = React.useCallback(() => {
@@ -104,27 +167,40 @@ export function DesktopAuthBridge() {
         return;
       }
 
-      const res = await fetch('/api/auth/desktop/complete', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionId,
-          idToken,
-          accessToken,
-        }),
-      });
+      try {
+        const res = await fetch(`${completeEndpointBase}/api/auth/desktop/complete`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            sessionId,
+            idToken,
+            accessToken,
+          }),
+        });
 
-      if (!res.ok) {
-        const payload = (await res.json().catch(() => ({}))) as { error?: string };
-        const msg =
-          payload.error || 'تعذر إرسال تأكيد الدخول إلى تطبيق POST. أعد المحاولة.';
-        setErrorCode('auth/relay-failed');
-        setErrorMsg(msg);
-        setState('error');
-        return;
+        if (!res.ok) {
+          const payload = (await res.json().catch(() => ({}))) as { error?: string };
+          const msg =
+            payload.error || 'تعذر إرسال تأكيد الدخول إلى تطبيق POST. أعد المحاولة.';
+          setErrorCode('auth/relay-failed');
+          setErrorMsg(msg);
+          setState('error');
+          return;
+        }
+
+        setState('done');
+      } catch (fetchErr) {
+        // If browser blocked HTTPS -> 127.0.0.1 fetch (PNA/CORS), use zero-CORS loopback form POST
+        if (relayPort) {
+          submitLoopbackFormFallback(relayPort, {
+            sessionId,
+            idToken,
+            accessToken,
+          });
+          return;
+        }
+        throw fetchErr;
       }
-
-      setState('done');
     } catch (err) {
       const code =
         err && typeof err === 'object' && 'code' in err
@@ -132,7 +208,6 @@ export function DesktopAuthBridge() {
           : '';
       const formatted = formatFirebaseAuthErrorAr(code, true);
       if (!formatted) {
-        // User cancelled popup — keep session alive so they can retry in the same tab
         setState('idle');
         return;
       }
@@ -143,7 +218,7 @@ export function DesktopAuthBridge() {
         await reportErrorToDesktop(code || 'auth/desktop-failed', formatted);
       }
     }
-  }, [reportErrorToDesktop, sessionId]);
+  }, [completeEndpointBase, relayPort, reportErrorToDesktop, sessionId]);
 
   const isUnauthorizedDomain = errorCode === 'auth/unauthorized-domain';
 
@@ -199,51 +274,69 @@ export function DesktopAuthBridge() {
                 </div>
 
                 {isUnauthorizedDomain && (
-                  <div className="pt-2 border-t border-[#FECACA] dark:border-[#5C2024] space-y-2 text-[11px] text-[#7F1D1D] dark:text-[#FECACA]">
-                    <div>
-                      أضف النطاق{' '}
-                      <code
-                        dir="ltr"
-                        className="px-1.5 py-0.5 font-mono font-bold bg-white/80 dark:bg-black/30"
-                      >
-                        {currentHost}
-                      </code>{' '}
-                      مرة واحدة فقط داخل{' '}
-                      <strong className="font-mono" dir="ltr">
-                        Authorized domains
-                      </strong>{' '}
-                      في مشروع Firebase{' '}
-                      {firebaseProjectId ? (
-                        <code dir="ltr" className="font-mono font-bold">
-                          {firebaseProjectId}
-                        </code>
-                      ) : null}
-                      ، ثم أعد الضغط على زر الدخول أدناه مباشرة.
-                    </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <button
-                        type="button"
-                        data-testid="desktop-auth-copy-domain-btn"
-                        onClick={handleCopyDomain}
-                        className="post-press h-7 px-2.5 inline-flex items-center gap-1 bg-white dark:bg-[#18181B] text-[#18181B] dark:text-white border border-[#FECACA] dark:border-[#5C2024] text-[10.5px] font-bold"
-                      >
-                        {copiedDomain ? (
-                          <Check className="w-3 h-3 text-[#047857] dark:text-[#34D399]" />
-                        ) : (
-                          <Copy className="w-3 h-3" />
-                        )}
-                        <span>{copiedDomain ? 'تم النسخ' : `نسخ ${currentHost}`}</span>
-                      </button>
-                      <a
-                        href={firebaseAuthSettingsUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        data-testid="desktop-auth-firebase-link"
-                        className="post-press h-7 px-2.5 inline-flex items-center gap-1 bg-[#991B1B] hover:bg-[#7F1D1D] text-white text-[10.5px] font-bold"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        <span>فتح إعدادات Firebase Auth</span>
-                      </a>
+                  <div className="pt-2 border-t border-[#FECACA] dark:border-[#5C2024] space-y-2.5 text-[11px] text-[#7F1D1D] dark:text-[#FECACA]">
+                    {authorizedBridgeUrl && (
+                      <div className="space-y-1.5">
+                        <div className="font-bold text-[#18181B] dark:text-white">
+                          حل فوري دون تعديل إعدادات Firebase:
+                        </div>
+                        <a
+                          href={authorizedBridgeUrl}
+                          data-testid="desktop-auth-bridge-link"
+                          className="post-press w-full h-9 px-3 inline-flex items-center justify-center gap-2 bg-[#F40009] hover:bg-[#D60008] text-white text-[12px] font-extrabold transition-colors"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                          <span>إكمال الدخول فوراً عبر جسر POST المصرّح به</span>
+                        </a>
+                      </div>
+                    )}
+
+                    <div className="pt-1.5 border-t border-[#FECACA]/60 dark:border-[#5C2024]/60 space-y-2">
+                      <div>
+                        أو أضف النطاق{' '}
+                        <code
+                          dir="ltr"
+                          className="px-1.5 py-0.5 font-mono font-bold bg-white/80 dark:bg-black/30"
+                        >
+                          {currentHost}
+                        </code>{' '}
+                        مرة واحدة داخل{' '}
+                        <strong className="font-mono" dir="ltr">
+                          Authorized domains
+                        </strong>{' '}
+                        في مشروع Firebase{' '}
+                        {firebaseProjectId ? (
+                          <code dir="ltr" className="font-mono font-bold">
+                            {firebaseProjectId}
+                          </code>
+                        ) : null}
+                        :
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          data-testid="desktop-auth-copy-domain-btn"
+                          onClick={handleCopyDomain}
+                          className="post-press h-7 px-2.5 inline-flex items-center gap-1 bg-white dark:bg-[#18181B] text-[#18181B] dark:text-white border border-[#FECACA] dark:border-[#5C2024] text-[10.5px] font-bold"
+                        >
+                          {copiedDomain ? (
+                            <Check className="w-3 h-3 text-[#047857] dark:text-[#34D399]" />
+                          ) : (
+                            <Copy className="w-3 h-3" />
+                          )}
+                          <span>{copiedDomain ? 'تم النسخ' : `نسخ ${currentHost}`}</span>
+                        </button>
+                        <a
+                          href={firebaseAuthSettingsUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          data-testid="desktop-auth-firebase-link"
+                          className="post-press h-7 px-2.5 inline-flex items-center gap-1 bg-[#991B1B] hover:bg-[#7F1D1D] text-white text-[10.5px] font-bold"
+                        >
+                          <ExternalLink className="w-3 h-3" />
+                          <span>فتح إعدادات Firebase Auth</span>
+                        </a>
+                      </div>
                     </div>
                   </div>
                 )}
@@ -253,7 +346,7 @@ export function DesktopAuthBridge() {
             <button
               type="button"
               data-testid="desktop-auth-continue-btn"
-              disabled={state === 'working' || !sessionId}
+              disabled={state === 'working' || !sessionId || isRelayErrorParam}
               onClick={() => void handleContinue()}
               className="post-press w-full h-10 inline-flex items-center justify-center gap-2 bg-[#18181B] dark:bg-white text-white dark:text-[#18181B] hover:bg-[#3F3F46] dark:hover:bg-[#E4E4E7] disabled:opacity-50 text-[12.5px] font-extrabold transition-colors"
             >

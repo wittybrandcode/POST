@@ -105,6 +105,15 @@ export function parseByokHeaders(
   };
 }
 
+function sortIdsFreeFirst(ids: string[]): string[] {
+  return [...ids].sort((a, b) => {
+    const aFree = /:free$/i.test(a) || a.toLowerCase().includes(':free');
+    const bFree = /:free$/i.test(b) || b.toLowerCase().includes(':free');
+    if (aFree !== bFree) return aFree ? -1 : 1;
+    return 0;
+  });
+}
+
 function extractOpenAiModelIds(payload: unknown): string[] {
   if (!payload || typeof payload !== 'object') return [];
   const data = (payload as { data?: unknown }).data;
@@ -116,7 +125,7 @@ function extractOpenAiModelIds(payload: unknown): string[] {
       if (safe) ids.push(safe);
     }
   }
-  return Array.from(new Set(ids)).slice(0, 60);
+  return sortIdsFreeFirst(Array.from(new Set(ids))).slice(0, 100);
 }
 
 function extractGeminiModelIds(payload: unknown): string[] {
@@ -138,7 +147,7 @@ function extractGeminiModelIds(payload: unknown): string[] {
     const safe = sanitizeRequestedModelName(stripped);
     if (safe) ids.push(safe);
   }
-  return Array.from(new Set(ids)).slice(0, 60);
+  return Array.from(new Set(ids)).slice(0, 100);
 }
 
 async function fetchModelsResponse(
@@ -169,11 +178,14 @@ export async function listModelsForProvider(params: {
 
   try {
     let url = '';
-    const headers: Record<string, string> = { Accept: 'application/json' };
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      'User-Agent': 'POST-Newsroom/1.0',
+    };
     let isLocal = false;
 
     if (params.provider === 'gemini') {
-      url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=60';
+      url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100';
       headers['x-goog-api-key'] = params.apiKey;
     } else if (params.provider === 'anthropic') {
       const base = (params.baseUrl || 'https://api.anthropic.com').replace(/\/+$/, '');

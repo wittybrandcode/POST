@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildAuthorizedBridgeUrl,
   isDesktopAuthBridgePath,
+  isValidDesktopAuthSessionId,
+  parseValidLoopbackPort,
   runDesktopGoogleBrowserAuth,
 } from './desktopGoogleAuth';
 
@@ -150,4 +153,25 @@ test('runDesktopGoogleBrowserAuth retries transient sidecar startup failures and
   assert.equal(startAttempts, 3);
   assert.equal(notifiedUrl, 'http://localhost:41234/desktop-auth?session=sess-retry');
   assert.deepEqual(tokens, { idToken: 'id-ok', accessToken: null });
+});
+
+test('buildAuthorizedBridgeUrl validates session nonce, loopback port, and HTTPS origin', () => {
+  assert.equal(parseValidLoopbackPort('43210'), 43210);
+  assert.equal(parseValidLoopbackPort('80'), null);
+  assert.equal(parseValidLoopbackPort('99999'), null);
+  assert.equal(parseValidLoopbackPort('43210/evil'), null);
+
+  const validSession = 'AbCdEfGhIjKlMnOpQrStUv12';
+  assert.equal(isValidDesktopAuthSessionId(validSession), true);
+  assert.equal(isValidDesktopAuthSessionId('short'), false);
+  assert.equal(isValidDesktopAuthSessionId('bad/session?x=1'), false);
+
+  const built = buildAuthorizedBridgeUrl(validSession, '43210');
+  assert.ok(built?.startsWith('https://ais-dev-oh2sbzfp6qn5rplxbv2dth-372087379430.europe-west3.run.app/desktop-auth?'));
+  assert.ok(built?.includes(`session=${validSession}`));
+  assert.ok(built?.includes('port=43210'));
+
+  assert.equal(buildAuthorizedBridgeUrl('bad', '43210'), null);
+  assert.equal(buildAuthorizedBridgeUrl(validSession, '22'), null);
+  assert.equal(buildAuthorizedBridgeUrl(validSession, '43210', 'http://insecure.example'), null);
 });

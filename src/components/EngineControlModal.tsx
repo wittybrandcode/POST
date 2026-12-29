@@ -9,8 +9,10 @@ import {
   Globe,
   Image as ImageIcon,
   Loader2,
+  Plus,
   RefreshCw,
   Settings,
+  ShieldCheck,
   Trash2,
   X,
   XCircle,
@@ -19,18 +21,24 @@ import {
   buildAuthorizedHeaders,
   notifyAccessGateRequired,
 } from '../utils/accessGate';
-import { resolveApiUrl } from '../utils/apiBase';
+import { isDesktopRuntime, resolveApiUrl } from '../utils/apiBase';
 import {
+  BYOK_MAX_PROFILES,
   BYOK_PRESETS,
   buildByokHeadersFromConfig,
   clearByokConfig,
   createEmptyByokConfig,
   detectProviderFromApiKey,
+  findByokPreset,
   isByokConfigActive,
+  isLocalByokBaseUrl,
   loadByokConfig,
   saveByokConfig,
+  shouldPreservePresetOnDetect,
+  sortModelsFreeFirst,
   type ByokConfig,
   type ByokPresetOption,
+  type ByokProfile,
 } from '../utils/byokStorage';
 import { formatDiagnosticArabic } from '../utils/errorDiagnostics';
 import type {
@@ -43,6 +51,7 @@ import { PWAInstallButton } from './PWAInstallButton';
 import { EnvKeysGuideTab } from './engine-control/EnvKeysGuideTab';
 import { ByokCryptoVaultSection } from './engine-control/ByokCryptoVaultSection';
 import { DriveSyncCard } from './engine-control/DriveSyncCard';
+import { ProviderPresetGrid } from './engine-control/ProviderPresetGrid';
 import { WorkspaceStorageCard } from './engine-control/WorkspaceStorageCard';
 import { UpdateCheckerCard } from './UpdateCheckerCard';
 
@@ -57,17 +66,6 @@ interface EngineControlModalProps {
   onSavePreferences: (next: EnginePreferences) => void;
   onRefreshProviders: () => Promise<void>;
 }
-
-const DEFAULT_MODEL_SUGGESTIONS: Record<string, string[]> = {
-  gemini: ['gemini-3.5-flash', 'gemini-2.5-flash', 'gemini-2.5-pro'],
-  openai: ['gpt-4o', 'gpt-4o-mini', 'o4-mini'],
-  anthropic: ['claude-sonnet-4-20250514', 'claude-3-7-sonnet-20250219', 'claude-3-5-haiku-20241022'],
-  openrouter: ['google/gemini-2.5-flash', 'google/gemini-2.5-pro', 'anthropic/claude-sonnet-4', 'openai/gpt-4o'],
-  deepseek: ['deepseek-chat', 'deepseek-reasoner'],
-  groq: ['llama-3.3-70b-versatile', 'qwen-qwq-32b', 'gemma2-9b-it'],
-  xai: ['grok-3-mini', 'grok-3'],
-  ollama: ['qwen2.5:14b', 'llama3.1:8b', 'gemma3:12b'],
-};
 
 export function EngineControlModal({
   open,
@@ -86,6 +84,7 @@ export function EngineControlModal({
   const [detectedPresetLabel, setDetectedPresetLabel] = React.useState<string | null>(null);
   const [discoveredModels, setDiscoveredModels] = React.useState<string[]>([]);
   const [modelDraft, setModelDraft] = React.useState('');
+  const [profileLabel, setProfileLabel] = React.useState('');
   const [testing, setTesting] = React.useState(false);
   const [refreshing, setRefreshing] = React.useState(false);
   const [copiedId, setCopiedId] = React.useState<string | null>(null);
@@ -96,6 +95,7 @@ export function EngineControlModal({
   } | null>(null);
 
   const keyInputRef = React.useRef<HTMLInputElement>(null);
+  const desktopMode = isDesktopRuntime();
 
   const configuredServerProvider = React.useMemo(
     () => providers.find((p) => p.configured) ?? null,
@@ -112,6 +112,7 @@ export function EngineControlModal({
     setExtraPanel(initialPanel);
     setDetectedPresetLabel(null);
     setDiscoveredModels([]);
+    setProfileLabel('');
     setStatus(null);
     setCopiedId(null);
 
@@ -128,7 +129,7 @@ export function EngineControlModal({
           activeServerProvider.model,
       );
     } else {
-      setModelDraft(loadedByok.model.trim() || 'gemini-3.5-flash');
+      setModelDraft(loadedByok.model.trim() || BYOK_PRESETS[0].defaultModel);
     }
   }, [open, initialPanel, preferences, providers]);
 
@@ -143,15 +144,12 @@ export function EngineControlModal({
 
   if (!open) return null;
 
-  const activePreset: ByokPresetOption | undefined = BYOK_PRESETS.find(
-    (p) =>
-      p.provider === byok.activeProvider &&
-      (p.baseUrl === byok.baseUrl || (!p.baseUrl && !byok.baseUrl)),
+  const activePreset: ByokPresetOption | undefined = findByokPreset(
+    byok.activeProvider,
+    byok.baseUrl,
   );
 
-  const isLocalEndpoint = /^https?:\/\/(?:localhost|127\.0\.0\.1|\[\:\:1\])/i.test(
-    byok.baseUrl.trim(),
-  );
+  const isLocalEndpoint = isLocalByokBaseUrl(byok.baseUrl);
   const usingCustomKey = Boolean(byok.apiKey.trim()) || isLocalEndpoint;
 
   const activeServerTarget =
@@ -159,18 +157,18 @@ export function EngineControlModal({
       ? providers.find((p) => p.id === draft.provider)
       : configuredServerProvider;
 
-  const suggestionSet = new Set<string>(discoveredModels);
-  if (usingCustomKey) {
-    const presetList =
-      (activePreset && DEFAULT_MODEL_SUGGESTIONS[activePreset.id]) || [];
-    for (const m of presetList) suggestionSet.add(m);
+  const suggestionSet = new Set<string>(sortModelsFreeFirst(discoveredModels));
+  if (usingCustomKey || activePreset) {
+    for (const m of sortModelsFreeFirst(activePreset?.suggestedModels ?? [])) {
+      suggestionSet.add(m);
+    }
     const matchingProvider = providers.find((p) => p.id === byok.activeProvider);
     for (const m of matchingProvider?.suggestedModels ?? []) suggestionSet.add(m);
   } else if (activeServerTarget) {
     suggestionSet.add(activeServerTarget.model);
     for (const m of activeServerTarget.suggestedModels ?? []) suggestionSet.add(m);
   } else {
-    for (const m of DEFAULT_MODEL_SUGGESTIONS.gemini) suggestionSet.add(m);
+    for (const m of BYOK_PRESETS[0].suggestedModels) suggestionSet.add(m);
   }
   const modelSuggestions = Array.from(suggestionSet).filter(Boolean);
 
@@ -195,13 +193,12 @@ export function EngineControlModal({
     }
 
     const detected = detectProviderFromApiKey(trimmed);
-    const keepCurrentDeepSeek =
-      detected?.id === 'openai' && activePreset?.id === 'deepseek';
+    const keepCurrent = shouldPreservePresetOnDetect(activePreset?.id, detected?.id);
 
-    if (detected && !keepCurrentDeepSeek) {
+    if (detected && !keepCurrent) {
       const switched = activePreset?.id !== detected.id;
       if (switched) setDiscoveredModels([]);
-      setDetectedPresetLabel(detected.label);
+      setDetectedPresetLabel(detected.shortLabel);
       const nextModel = switched
         ? detected.defaultModel
         : modelDraft.trim() || detected.defaultModel;
@@ -258,6 +255,64 @@ export function EngineControlModal({
     }));
   };
 
+  const handleSaveProfile = () => {
+    const cleanKey = byok.apiKey.trim();
+    const cleanBase = byok.baseUrl.trim();
+    if (!cleanKey && !isLocalByokBaseUrl(cleanBase)) return;
+
+    const label =
+      profileLabel.trim() ||
+      activePreset?.shortLabel ||
+      `${byok.activeProvider}`;
+    const newProfile: ByokProfile = {
+      id: `byok_${Date.now()}`,
+      label,
+      provider: byok.activeProvider,
+      apiKey: cleanKey,
+      baseUrl: cleanBase || undefined,
+      model: modelDraft.trim() || activePreset?.defaultModel || undefined,
+      updatedAt: Date.now(),
+    };
+    const nextProfiles = [newProfile, ...byok.profiles].slice(0, BYOK_MAX_PROFILES);
+    const nextByok: ByokConfig = {
+      ...byok,
+      enabled: true,
+      apiKey: cleanKey,
+      baseUrl: cleanBase,
+      model: newProfile.model ?? '',
+      profiles: nextProfiles,
+    };
+    setByok(nextByok);
+    saveByokConfig(nextByok);
+    setProfileLabel('');
+    setStatus({ ok: true, message: `تم حفظ المفتاح في القائمة السريعة: ${label}` });
+  };
+
+  const handleApplyProfile = (profile: ByokProfile) => {
+    setDiscoveredModels([]);
+    setDetectedPresetLabel(null);
+    setStatus({ ok: true, message: `تم التبديل إلى: ${profile.label}` });
+    const nextModel = profile.model ?? '';
+    setModelDraft(nextModel);
+    const nextByok: ByokConfig = {
+      ...byok,
+      enabled: true,
+      activeProvider: profile.provider,
+      apiKey: profile.apiKey,
+      baseUrl: profile.baseUrl ?? '',
+      model: nextModel,
+    };
+    setByok(nextByok);
+    saveByokConfig(nextByok);
+  };
+
+  const handleDeleteProfile = (id: string) => {
+    const nextProfiles = byok.profiles.filter((p) => p.id !== id);
+    const nextByok: ByokConfig = { ...byok, profiles: nextProfiles };
+    setByok(nextByok);
+    saveByokConfig(nextByok);
+  };
+
   const handleTestConnection = async () => {
     setTesting(true);
     setStatus(null);
@@ -270,7 +325,10 @@ export function EngineControlModal({
         };
         const headers = buildByokHeadersFromConfig(tempCfg);
         if (Object.keys(headers).length === 0) {
-          setStatus({ ok: false, message: 'ألصق مفتاح API أولاً.' });
+          setStatus({
+            ok: false,
+            message: 'ألصق مفتاح API أولاً (أو اختر مزوّداً محلياً مثل Ollama).',
+          });
           keyInputRef.current?.focus();
           return;
         }
@@ -288,7 +346,7 @@ export function EngineControlModal({
           message?: string;
         };
         const fetched = Array.isArray(modelsJson.models)
-          ? modelsJson.models
+          ? sortModelsFreeFirst(modelsJson.models)
           : [];
         if (fetched.length > 0) {
           setDiscoveredModels(fetched);
@@ -318,7 +376,10 @@ export function EngineControlModal({
         setStatus({
           ok,
           message: ok
-            ? testJson.message || 'الاتصال ناجح والمفتاح جاهز.'
+            ? testJson.message ||
+              (fetched.length > 0
+                ? `الاتصال ناجح — تم جلب ${fetched.length} نموذج.`
+                : 'الاتصال ناجح والمفتاح جاهز.')
             : formatDiagnosticArabic(
                 testJson.message || modelsJson.message,
                 testResp.status || modelsResp.status,
@@ -329,7 +390,10 @@ export function EngineControlModal({
       }
 
       if (!activeServerTarget) {
-        setStatus({ ok: false, message: 'لا يوجد مفتاح مفعّل بعد. ألصق مفتاحك أعلاه.' });
+        setStatus({
+          ok: false,
+          message: 'اختر منصة مجانية أو مدفوعة من القائمة وألصق مفتاحك أعلاه.',
+        });
         return;
       }
 
@@ -403,7 +467,7 @@ export function EngineControlModal({
           configuredServerProvider.model,
       );
     } else {
-      setModelDraft('gemini-3.5-flash');
+      setModelDraft(BYOK_PRESETS[0].defaultModel);
     }
   };
 
@@ -425,7 +489,7 @@ export function EngineControlModal({
       return;
     }
 
-    // No custom key: clear active BYOK flag so server default works seamlessly
+    // Preserve saved profiles even when clearing the active key
     saveByokConfig({
       ...byok,
       enabled: false,
@@ -461,18 +525,20 @@ export function EngineControlModal({
         dir="rtl"
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
-        className="post-modal-in w-full max-w-[460px] max-h-[92vh] flex flex-col bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33] overflow-hidden shadow-2xl"
+        className="post-modal-in w-full max-w-[560px] max-h-[92vh] flex flex-col bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33] overflow-hidden shadow-2xl"
       >
-        {/* Minimal Header */}
+        {/* Header */}
         <div className="px-4 py-3 bg-white dark:bg-[#202024] border-b border-[#E4E4E2] dark:border-[#2C2C33] flex items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2 min-w-0">
             <Settings className="w-4 h-4 text-[#F40009] shrink-0" />
-            <h2
-              id="engine-control-modal-title"
-              className="text-[13.5px] font-extrabold text-[#18181B] dark:text-white truncate"
-            >
-              إعدادات الذكاء
-            </h2>
+            <div className="min-w-0">
+              <h2
+                id="engine-control-modal-title"
+                className="text-[13.5px] font-extrabold text-[#18181B] dark:text-white truncate"
+              >
+                إعدادات الذكاء والمفاتيح (محلي بالكامل)
+              </h2>
+            </div>
           </div>
 
           <button
@@ -486,29 +552,57 @@ export function EngineControlModal({
           </button>
         </div>
 
-        {/* Ultra-minimal Body: API Key + Model Name + Collapsible Advanced */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-          {/* 1. API Key Field */}
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto px-4 py-3.5 space-y-3.5">
+          {/* Local-only privacy assurance */}
+          <div className="px-2.5 py-2 bg-[#ECFDF5] dark:bg-[#12261F] border border-[#A7F3D0] dark:border-[#1E4738] flex items-center gap-2 text-[10.5px] text-[#065F46] dark:text-[#A7F3D0]">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#047857] dark:text-[#34D399] shrink-0" />
+            <span className="leading-snug">
+              بلا تسجيل دخول — مفاتيحك ومقالاتك تُحفظ محلياً على جهازك فقط. يدعم المنصات المجانية والمدفوعة والنماذج المحلية.
+            </span>
+          </div>
+
+          {/* 1. Provider Market Selector (All / Free / Flagship / Local) */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="simple-api-key-input"
-                className="text-[11.5px] font-bold text-[#18181B] dark:text-white"
-              >
-                مفتاح API
-              </label>
+              <span className="text-[11.5px] font-bold text-[#18181B] dark:text-white">
+                اختر المنصة ({BYOK_PRESETS.length} مزوّد متاح)
+              </span>
               {activePreset?.keyHintUrl && (
                 <a
                   href={activePreset.keyHintUrl}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white underline"
+                  className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#047857] dark:text-[#34D399] hover:underline"
                 >
-                  <span>احصل على مفتاح</span>
+                  <span>{activePreset.keyHintLabel}</span>
                   <ExternalLink className="w-2.5 h-2.5" />
                 </a>
               )}
             </div>
+
+            <ProviderPresetGrid
+              selectedPresetId={activePreset?.id}
+              onSelect={handleSelectPreset}
+              columnsClassName="grid-cols-2 sm:grid-cols-3"
+              defaultFilter="all"
+            />
+
+            {activePreset?.notesAr && (
+              <p className="text-[10.5px] leading-snug text-[#52525B] dark:text-[#A1A1AA]">
+                {activePreset.notesAr}
+              </p>
+            )}
+          </div>
+
+          {/* 2. API Key Field */}
+          <div className="space-y-1.5">
+            <label
+              htmlFor="simple-api-key-input"
+              className="text-[11.5px] font-bold text-[#18181B] dark:text-white block"
+            >
+              مفتاح API {activePreset ? `(${activePreset.shortLabel})` : ''}
+            </label>
 
             <div className="flex items-center gap-1">
               <input
@@ -523,8 +617,10 @@ export function EngineControlModal({
                 onChange={(e) => applyKeyValue(e.target.value)}
                 placeholder={
                   isLocalEndpoint
-                    ? 'اختياري للنموذج المحلي'
-                    : 'AIza... / sk-... / sk-ant-...'
+                    ? 'اختياري للنموذج المحلي (يعمل بلا مفتاح)'
+                    : activePreset?.keyPrefixHint
+                      ? `مثال: ${activePreset.keyPrefixHint}`
+                      : 'AIza... / sk-or-... / gsk_... / csk-... / hf_... / sk-ant-... / sk-...'
                 }
                 className="flex-1 min-w-0 h-9 px-3 text-[12px] font-mono bg-white dark:bg-[#202024] border border-[#D4D4D2] dark:border-[#3F3F46] text-[#18181B] dark:text-white focus:outline-none focus:border-[#18181B] dark:focus:border-white"
               />
@@ -574,44 +670,137 @@ export function EngineControlModal({
                 </span>
               ) : usingCustomKey ? (
                 <span className="font-semibold text-[#047857] dark:text-[#34D399]">
-                  المزوّد النشط: {activePreset?.label ?? byok.activeProvider}
+                  المزوّد النشط: {activePreset?.shortLabel ?? byok.activeProvider}
+                  {isLocalEndpoint && !byok.apiKey.trim() ? ' (محلي بلا مفتاح)' : ''}
                 </span>
               ) : configuredServerProvider ? (
                 <span>
                   يعمل حالياً بالمفتاح الافتراضي للخادم ({configuredServerProvider.label})
                 </span>
               ) : (
-                <span>ألصق مفتاح المزوّد وسنتعرّف عليه تلقائياً (يُحفظ في متصفحك فقط).</span>
+                <span>ألصق أي مفتاح وسنتعرّف على المنصة تلقائياً (أو اختر Ollama / LM Studio محلياً).</span>
               )}
             </p>
           </div>
 
-          {/* 2. Model Name Field */}
+          {/* 3. Model Name Field */}
           <div className="space-y-1.5">
-            <label
-              htmlFor="simple-model-input"
-              className="text-[11.5px] font-bold text-[#18181B] dark:text-white block"
-            >
-              النموذج (Model)
-            </label>
-            <input
-              id="simple-model-input"
-              data-testid="byok-model-input"
-              type="text"
-              dir="ltr"
-              list="post-model-suggestions"
-              autoComplete="off"
-              spellCheck={false}
-              value={modelDraft}
-              onChange={(e) => setModelDraft(e.target.value)}
-              placeholder="gemini-3.5-flash"
-              className="w-full h-9 px-3 text-[12px] font-mono bg-white dark:bg-[#202024] border border-[#D4D4D2] dark:border-[#3F3F46] text-[#18181B] dark:text-white focus:outline-none focus:border-[#18181B] dark:focus:border-white"
-            />
-            <datalist id="post-model-suggestions">
-              {modelSuggestions.map((m) => (
-                <option key={m} value={m} />
-              ))}
-            </datalist>
+            <div className="flex items-center justify-between gap-2">
+              <label
+                htmlFor="simple-model-input"
+                className="text-[11.5px] font-bold text-[#18181B] dark:text-white"
+              >
+                النموذج (Model)
+              </label>
+              {discoveredModels.length > 0 && (
+                <span className="text-[10px] font-bold text-[#047857] dark:text-[#34D399] tabular-nums">
+                  {discoveredModels.length} نموذج متاح
+                </span>
+              )}
+            </div>
+            {discoveredModels.length > 0 ? (
+              <select
+                id="simple-model-input"
+                data-testid="byok-model-input"
+                dir="ltr"
+                value={modelDraft}
+                onChange={(e) => setModelDraft(e.target.value)}
+                className="w-full h-9 px-3 text-[12px] font-mono bg-white dark:bg-[#202024] border border-[#D4D4D2] dark:border-[#3F3F46] text-[#18181B] dark:text-white focus:outline-none focus:border-[#18181B] dark:focus:border-white"
+              >
+                {modelSuggestions.map((m) => (
+                  <option key={m} value={m}>
+                    {m}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <>
+                <input
+                  id="simple-model-input"
+                  data-testid="byok-model-input"
+                  type="text"
+                  dir="ltr"
+                  list="post-model-suggestions"
+                  autoComplete="off"
+                  spellCheck={false}
+                  value={modelDraft}
+                  onChange={(e) => setModelDraft(e.target.value)}
+                  placeholder={activePreset?.defaultModel || 'gemini-2.5-flash'}
+                  className="w-full h-9 px-3 text-[12px] font-mono bg-white dark:bg-[#202024] border border-[#D4D4D2] dark:border-[#3F3F46] text-[#18181B] dark:text-white focus:outline-none focus:border-[#18181B] dark:focus:border-white"
+                />
+                <datalist id="post-model-suggestions">
+                  {modelSuggestions.map((m) => (
+                    <option key={m} value={m} />
+                  ))}
+                </datalist>
+              </>
+            )}
+          </div>
+
+          {/* 4. Quick Saved Multi-Key Profiles Switcher */}
+          <div className="p-2.5 bg-white dark:bg-[#202024] border border-[#E4E4E2] dark:border-[#2C2C33] space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[10.5px] font-bold text-[#18181B] dark:text-white">
+                مفاتيحي المحفوظة للتبديل السريع ({byok.profiles.length}/{BYOK_MAX_PROFILES})
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="text"
+                data-testid="byok-profile-label-input"
+                value={profileLabel}
+                onChange={(e) => setProfileLabel(e.target.value)}
+                placeholder="اسم مختصر (مثل: Groq مجاني / Claude للتحقيق)"
+                className="flex-1 min-w-0 h-7 px-2.5 text-[10.5px] bg-[#F6F6F5] dark:bg-[#18181B] border border-[#D4D4D2] dark:border-[#3F3F46] text-[#18181B] dark:text-white focus:outline-none"
+              />
+              <button
+                type="button"
+                data-testid="byok-save-profile-btn"
+                disabled={!usingCustomKey}
+                onClick={handleSaveProfile}
+                className="post-press h-7 px-2.5 inline-flex items-center gap-1 bg-[#EBEBEA] dark:bg-[#2E2E35] hover:bg-[#18181B] dark:hover:bg-white text-[#18181B] dark:text-white hover:text-white dark:hover:text-[#18181B] text-[10.5px] font-bold border-0 disabled:opacity-45 shrink-0"
+              >
+                <Plus className="w-3 h-3" />
+                <span>حفظ بالقائمة</span>
+              </button>
+            </div>
+            {byok.profiles.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {byok.profiles.map((prof) => {
+                  const isCurrent =
+                    prof.apiKey === byok.apiKey &&
+                    (prof.baseUrl ?? '') === byok.baseUrl &&
+                    prof.provider === byok.activeProvider;
+                  return (
+                    <div
+                      key={prof.id}
+                      className={`inline-flex items-center gap-1 border text-[10px] ${
+                        isCurrent
+                          ? 'bg-[#18181B] dark:bg-white text-white dark:text-[#18181B] border-[#18181B] dark:border-white'
+                          : 'bg-[#F6F6F5] dark:bg-[#18181B] text-[#18181B] dark:text-white border-[#D4D4D2] dark:border-[#3F3F46]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        data-testid={`byok-apply-profile-${prof.id}`}
+                        onClick={() => handleApplyProfile(prof)}
+                        className="px-2 py-1 font-bold bg-transparent border-0 text-inherit truncate max-w-[190px]"
+                      >
+                        {prof.label}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProfile(prof.id)}
+                        aria-label={`حذف ${prof.label}`}
+                        className="pl-1.5 py-1 bg-transparent border-0 text-current opacity-65 hover:opacity-100"
+                      >
+                        <X className="w-2.5 h-2.5" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Connection test feedback */}
@@ -647,7 +836,7 @@ export function EngineControlModal({
               onClick={() => setAdvancedOpen((prev) => !prev)}
               className="w-full py-1.5 flex items-center justify-between text-[11px] font-bold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white bg-transparent border-0"
             >
-              <span>خيارات متقدمة</span>
+              <span>خيارات متقدمة والتخزين المحلي</span>
               <ChevronDown
                 data-open={advancedOpen}
                 className="post-chevron w-3.5 h-3.5"
@@ -657,40 +846,13 @@ export function EngineControlModal({
             <div data-open={advancedOpen} className="post-accordion">
               <div className="post-accordion-inner">
                 <div className="pt-2.5 space-y-3.5">
-                  {/* Manual Provider Presets */}
-                  <div className="space-y-1.5">
-                    <div className="text-[10.5px] font-bold text-[#52525B] dark:text-[#A1A1AA]">
-                      اختيار المزوّد يدوياً
-                    </div>
-                    <div className="grid grid-cols-2 gap-1">
-                      {BYOK_PRESETS.map((preset) => {
-                        const selected = activePreset?.id === preset.id;
-                        return (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            data-testid={`byok-preset-${preset.id}`}
-                            onClick={() => handleSelectPreset(preset)}
-                            className={`post-press px-2 py-1.5 text-right border text-[10.5px] font-bold truncate transition-colors ${
-                              selected
-                                ? 'bg-[#18181B] dark:bg-white text-white dark:text-[#18181B] border-[#18181B] dark:border-white'
-                                : 'bg-white dark:bg-[#202024] text-[#18181B] dark:text-white border-[#E4E4E2] dark:border-[#2C2C33] hover:bg-[#EBEBEA] dark:hover:bg-[#2C2C33]'
-                            }`}
-                          >
-                            {preset.label}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-
                   {/* Base URL */}
                   <div className="space-y-1">
                     <label
                       htmlFor="byok-base-url"
                       className="text-[10.5px] font-bold text-[#52525B] dark:text-[#A1A1AA] block"
                     >
-                      عنوان الخادم (Base URL)
+                      عنوان الخادم (Base URL) — لأي مزوّد متوافق مع OpenAI
                     </label>
                     <input
                       id="byok-base-url"
@@ -815,7 +977,7 @@ export function EngineControlModal({
                         }
                         className="text-[10.5px] font-bold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white underline bg-transparent border-0"
                       >
-                        التشفير والمزامنة
+                        التشفير والتخزين المحلي
                       </button>
                       <button
                         type="button"
@@ -848,13 +1010,14 @@ export function EngineControlModal({
                         className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#991B1B] dark:text-[#FCA5A5] hover:underline bg-transparent border-0"
                       >
                         <Trash2 className="w-3 h-3" />
-                        <span>مسح</span>
+                        <span>مسح الكل</span>
                       </button>
                     )}
                   </div>
 
                   {extraPanel === 'vault' && (
                     <div className="space-y-2.5 pt-1">
+                      <WorkspaceStorageCard />
                       <ByokCryptoVaultSection
                         currentApiKey={byok.apiKey}
                         onUnlockKey={(decrypted) => applyKeyValue(decrypted)}
@@ -862,8 +1025,16 @@ export function EngineControlModal({
                           setByok((prev) => ({ ...prev, apiKey: '' }))
                         }
                       />
-                      <WorkspaceStorageCard />
-                      <DriveSyncCard />
+                      {!desktopMode && (
+                        <details className="bg-white dark:bg-[#202024] border border-[#E4E4E2] dark:border-[#2C2C33]">
+                          <summary className="px-3 py-2 text-[10.5px] font-bold text-[#52525B] dark:text-[#A1A1AA] cursor-pointer hover:text-[#18181B] dark:hover:text-white">
+                            مزامنة Google Drive الاختيارية (للويب فقط — غير مطلوبة محلياً)
+                          </summary>
+                          <div className="border-t border-[#E4E4E2] dark:border-[#2C2C33]">
+                            <DriveSyncCard />
+                          </div>
+                        </details>
+                      )}
                     </div>
                   )}
 
@@ -885,7 +1056,7 @@ export function EngineControlModal({
           </div>
         </div>
 
-        {/* Minimal Footer */}
+        {/* Footer */}
         <div className="px-4 py-2.5 bg-white dark:bg-[#202024] border-t border-[#E4E4E2] dark:border-[#2C2C33] flex items-center justify-between gap-2 shrink-0">
           <button
             type="button"
@@ -899,7 +1070,7 @@ export function EngineControlModal({
             ) : (
               <RefreshCw className="w-3 h-3" />
             )}
-            <span>فحص</span>
+            <span>فحص وجلب النماذج</span>
           </button>
 
           <div className="flex items-center gap-1.5">

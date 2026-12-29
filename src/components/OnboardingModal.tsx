@@ -136,11 +136,12 @@ export function OnboardingModal({
                 <KeyRound className="w-4 h-4 text-[#18181B] dark:text-white shrink-0 mt-0.5" />
                 <div className="space-y-1">
                   <div className="text-[12px] font-extrabold text-[#18181B] dark:text-white">
-                    أضف مفتاح الذكاء الاصطناعي الخاص بك (اختياري الآن)
+                    أضف مفتاح الذكاء الاصطناعي الخاص بك (بلا تسجيل دخول)
                   </div>
                   <p className="text-[11px] leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
-                    ألصق أي مفتاح وسنتعرّف على المزوّد تلقائياً، أو تخطَّ هذه الخطوة
-                    وأضفه لاحقاً من لوحة التحكم.
+                    يعمل التطبيق محلياً بالكامل على جهازك. ألصق مفتاح أي منصة — مجانية
+                    أو مدفوعة مثل Google Gemini أو OpenRouter (:free) أو Groq أو
+                    Cerebras أو Claude أو OpenAI — وسنتعرّف عليه تلقائياً.
                   </p>
                 </div>
               </div>
@@ -152,7 +153,7 @@ export function OnboardingModal({
                   data-testid="onboarding-key-input"
                   value={apiKey}
                   onChange={(e) => handleKeyChange(e.target.value)}
-                  placeholder="AIza... / sk-ant-... / sk-or-... / sk-..."
+                  placeholder="AIza... / sk-or-... / gsk_... / csk-... / sk-ant-... / sk-..."
                   className="flex-1 h-9 px-3 text-[11.5px] font-mono bg-[#F6F6F5] dark:bg-[#18181B] border border-[#D4D4D2] dark:border-[#3F3F46] text-[#18181B] dark:text-white focus:outline-none focus:border-[#18181B] dark:focus:border-white"
                 />
                 <button
@@ -179,7 +180,7 @@ export function OnboardingModal({
 
               <div className="p-2.5 bg-[#ECFDF5] dark:bg-[#12261F] border border-[#A7F3D0] dark:border-[#1E4738] flex items-center gap-2 text-[10.5px] text-[#065F46] dark:text-[#A7F3D0]">
                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>مفتاحك يُحفظ في متصفحك فقط ولا يُخزَّن على الخادم.</span>
+                <span>مفتاحك ومقالاتك تُحفظ محلياً على جهازك فقط بلا أي حساب.</span>
               </div>
             </>
           ) : (

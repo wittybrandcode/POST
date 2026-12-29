@@ -54,6 +54,16 @@ const VALID_OPENAI_PRESETS = new Set<OpenAiCompatiblePreset>([
   'deepseek',
   'groq',
   'xai',
+  'cerebras',
+  'sambanova',
+  'huggingface',
+  'github_models',
+  'mistral',
+  'nvidia',
+  'cohere',
+  'together',
+  'fireworks',
+  'siliconflow',
 ]);
 
 export function loadEnginePreferences(): EnginePreferences {

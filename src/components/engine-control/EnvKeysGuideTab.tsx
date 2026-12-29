@@ -141,13 +141,13 @@ export function EnvKeysGuideTab({
                   </span>
                 </div>
                 <div className="text-[10.5px] text-[#52525B] dark:text-[#A1A1AA]">
-                  {p.id === 'gemini'
-                    ? 'المزود الافتراضي للمنصة ويعمل مباشرة دون إعداد يدوي.'
+                    {p.id === 'gemini'
+                    ? 'المزود الافتراضي للمنصة (باقة مجانية عبر Google AI Studio).'
                     : p.id === 'openai'
-                      ? 'يعمل لمفاتيح OpenAI أو DeepSeek أو Groq أو xAI (اختر النوع من تبويب المحركات).'
+                      ? 'متوافق مع OpenAI و Groq و Cerebras و SambaNova و GitHub Models و Hugging Face و Mistral و NVIDIA و Cohere و DeepSeek و xAI و Together و Fireworks و SiliconFlow و Ollama.'
                       : p.id === 'anthropic'
                         ? 'لتشغيل نماذج Claude من شركة Anthropic.'
-                        : 'بوابة موحدة لعشرات النماذج عبر مفتاح OpenRouter واحد.'}
+                        : 'بوابة موحدة لعشرات النماذج المجانية (:free) والمدفوعة عبر مفتاح واحد.'}
                 </div>
               </div>
 

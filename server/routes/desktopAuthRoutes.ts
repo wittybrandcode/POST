@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
-import type { Express, Request, Response } from 'express';
+import express, { type Express, type Request, type Response } from 'express';
 import {
+  isAllowedDesktopAuthRelayOrigin,
   isAllowedDesktopOrigin,
   isLoopbackRemoteAddress,
 } from '../desktopEnv.ts';
@@ -248,8 +249,35 @@ export function registerDesktopAuthRoutes(
     res.status(200).json(created);
   });
 
+  const ensureRelayLoopback = (req: Request, res: Response): string | null => {
+    const remoteIp = req.socket?.remoteAddress;
+    if (!isLoopbackRemoteAddress(remoteIp)) {
+      res.status(403).json({ error: 'هذه الواجهة متاحة محلياً على هذا الجهاز فقط.' });
+      return null;
+    }
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
+    if (origin && !isAllowedDesktopAuthRelayOrigin(origin)) {
+      res.status(403).json({ error: 'مصدر الطلب غير مصرّح به.' });
+      return null;
+    }
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Private-Network', 'true');
+    }
+    return origin ?? '';
+  };
+
+  app.options('/api/auth/desktop/complete', (req: Request, res: Response) => {
+    const origin = ensureRelayLoopback(req, res);
+    if (origin === null) return;
+    res.setHeader('Access-Control-Allow-Methods', 'POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.status(204).end();
+  });
+
   app.post('/api/auth/desktop/complete', options.rateLimiter.middleware, (req: Request, res: Response) => {
-    if (!ensureLoopback(req, res)) return;
+    if (ensureRelayLoopback(req, res) === null) return;
     res.setHeader('Cache-Control', 'no-store');
     const body = (req.body ?? {}) as Record<string, unknown>;
     const sessionId = typeof body.sessionId === 'string' ? body.sessionId : '';
@@ -265,6 +293,29 @@ export function registerDesktopAuthRoutes(
     }
     res.status(200).json({ ok: true });
   });
+
+  app.post(
+    '/api/auth/desktop/complete-form',
+    options.rateLimiter.middleware,
+    express.urlencoded({ extended: false, limit: '32kb' }),
+    (req: Request, res: Response) => {
+      if (ensureRelayLoopback(req, res) === null) return;
+      res.setHeader('Cache-Control', 'no-store');
+      const body = (req.body ?? {}) as Record<string, unknown>;
+      const sessionId = typeof body.sessionId === 'string' ? body.sessionId : '';
+      const result = store.completeSession(sessionId, {
+        idToken: typeof body.idToken === 'string' ? body.idToken : undefined,
+        accessToken: typeof body.accessToken === 'string' ? body.accessToken : undefined,
+        errorCode: typeof body.errorCode === 'string' ? body.errorCode : undefined,
+        errorMessage: typeof body.errorMessage === 'string' ? body.errorMessage : undefined,
+      });
+      if (!result.ok) {
+        res.redirect(303, '/desktop-auth?relayError=1');
+        return;
+      }
+      res.redirect(303, '/desktop-auth?done=1');
+    },
+  );
 
   app.get('/api/auth/desktop/status', (req: Request, res: Response) => {
     if (!ensureLoopback(req, res)) return;

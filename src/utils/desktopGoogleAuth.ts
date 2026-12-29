@@ -234,6 +234,40 @@ export async function runDesktopGoogleBrowserAuth(
   }
 }
 
+export const DESKTOP_AUTH_BRIDGE_ORIGIN =
+  'https://ais-dev-oh2sbzfp6qn5rplxbv2dth-372087379430.europe-west3.run.app';
+
+export function parseValidLoopbackPort(raw: string | null | undefined): number | null {
+  if (!raw) return null;
+  const clean = raw.trim();
+  if (!/^\d{4,5}$/.test(clean)) return null;
+  const num = Number.parseInt(clean, 10);
+  return Number.isInteger(num) && num >= 1024 && num <= 65535 ? num : null;
+}
+
+export function isValidDesktopAuthSessionId(raw: string | null | undefined): boolean {
+  if (!raw) return false;
+  return /^[A-Za-z0-9_-]{16,128}$/.test(raw.trim());
+}
+
+export function buildAuthorizedBridgeUrl(
+  sessionId: string,
+  port: string | number | null | undefined,
+  bridgeOrigin: string = DESKTOP_AUTH_BRIDGE_ORIGIN,
+): string | null {
+  const cleanSession = sessionId.trim();
+  if (!isValidDesktopAuthSessionId(cleanSession)) return null;
+  const validPort = parseValidLoopbackPort(
+    port !== null && port !== undefined ? String(port) : '',
+  );
+  if (!validPort) return null;
+  const url = new URL('/desktop-auth', bridgeOrigin);
+  if (url.protocol !== 'https:') return null;
+  url.searchParams.set('session', cleanSession);
+  url.searchParams.set('port', String(validPort));
+  return url.toString();
+}
+
 export function isDesktopAuthBridgePath(pathname: string): boolean {
   return pathname.replace(/\/+$/, '') === '/desktop-auth';
 }

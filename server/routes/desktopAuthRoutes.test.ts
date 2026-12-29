@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createDesktopAuthStore } from './desktopAuthRoutes.ts';
 import {
+  isAllowedDesktopAuthRelayOrigin,
+  isAllowedDesktopOrigin,
   isLoopbackRemoteAddress,
   resolveServerResourcesDir,
   stripWindowsVerbatimPrefix,
@@ -114,4 +116,13 @@ test('stripWindowsVerbatimPrefix removes Tauri Windows extended-length path pref
     '\\\\server\\share\\POST',
   );
   assert.equal(stripWindowsVerbatimPrefix('/opt/post'), '/opt/post');
+});
+
+test('isAllowedDesktopAuthRelayOrigin restricts bridge relay to official authorized origins only', () => {
+  const authorized = 'https://ais-dev-oh2sbzfp6qn5rplxbv2dth-372087379430.europe-west3.run.app';
+  assert.equal(isAllowedDesktopAuthRelayOrigin(authorized), true);
+  assert.equal(isAllowedDesktopAuthRelayOrigin('http://localhost:43210'), true);
+  assert.equal(isAllowedDesktopAuthRelayOrigin('https://evil.example.com'), false);
+  // General API CORS must NOT allow external web origins
+  assert.equal(isAllowedDesktopOrigin(authorized), false);
 });

@@ -59,7 +59,12 @@ export function estimateTokens(text: string): number {
 export function lookupModelPricing(model: string): ModelPricingPerMillion {
   const lower = model.trim().toLowerCase();
   if (!lower) return DEFAULT_PRICING;
-  if (lower.includes('ollama') || lower.includes(':')) {
+  if (
+    lower.includes('ollama') ||
+    lower.includes('local-model') ||
+    lower.includes(':free') ||
+    lower.includes(':')
+  ) {
     return { inputUsd: 0, outputUsd: 0 };
   }
   for (const [needle, pricing] of PRICING_TABLE) {

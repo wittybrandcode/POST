@@ -16,16 +16,21 @@ import {
   XCircle,
 } from 'lucide-react';
 import { buildAuthorizedHeaders } from '../../utils/accessGate';
-import { resolveApiUrl } from '../../utils/apiBase';
+import { isDesktopRuntime, resolveApiUrl } from '../../utils/apiBase';
 import {
+  BYOK_MAX_PROFILES,
   BYOK_PRESETS,
   buildByokHeadersFromConfig,
   clearByokConfig,
   createEmptyByokConfig,
   detectProviderFromApiKey,
+  findByokPreset,
   isByokConfigActive,
+  isLocalByokBaseUrl,
   loadByokConfig,
   saveByokConfig,
+  shouldPreservePresetOnDetect,
+  sortModelsFreeFirst,
   type ByokConfig,
   type ByokPresetOption,
   type ByokProfile,
@@ -38,6 +43,7 @@ import {
 } from '../../utils/tokenMeter';
 import { ByokCryptoVaultSection } from './ByokCryptoVaultSection';
 import { DriveSyncCard } from './DriveSyncCard';
+import { ProviderPresetGrid } from './ProviderPresetGrid';
 import { WorkspaceStorageCard } from './WorkspaceStorageCard';
 
 interface ByokVaultTabProps {
@@ -110,7 +116,7 @@ export function ByokVaultTab({
       saveByokConfig(next);
       return next;
     });
-    if (preset.id === 'ollama') {
+    if (preset.category === 'local') {
       setAdvancedOpen(true);
     }
     onConfigChangedRef.current?.();
@@ -118,10 +124,9 @@ export function ByokVaultTab({
     return () => window.clearTimeout(focusTimer);
   }, [initialPresetId]);
 
-  const activePreset: ByokPresetOption | undefined = BYOK_PRESETS.find(
-    (p) =>
-      p.provider === config.activeProvider &&
-      (p.baseUrl === config.baseUrl || (!p.baseUrl && !config.baseUrl)),
+  const activePreset: ByokPresetOption | undefined = findByokPreset(
+    config.activeProvider,
+    config.baseUrl,
   );
 
   const applyKeyInput = (rawValue: string) => {
@@ -137,16 +142,17 @@ export function ByokVaultTab({
     }
 
     const detected = detectProviderFromApiKey(trimmed);
-    // Preserve explicit DeepSeek selection since DeepSeek keys also start with "sk-"
-    const shouldKeepCurrent =
-      detected?.id === 'openai' && activePreset?.id === 'deepseek';
+    const shouldKeepCurrent = shouldPreservePresetOnDetect(
+      activePreset?.id,
+      detected?.id,
+    );
 
     if (detected && !shouldKeepCurrent) {
       const switchedPreset = activePreset?.id !== detected.id;
       if (switchedPreset) {
         setDiscoveredModels([]);
       }
-      setDetectedPresetLabel(detected.label);
+      setDetectedPresetLabel(detected.shortLabel);
       persist({
         ...config,
         enabled: true,
@@ -195,7 +201,7 @@ export function ByokVaultTab({
     setDiscoveredModels([]);
     setDetectedPresetLabel(null);
     setStatus(null);
-    if (preset.id === 'ollama') {
+    if (preset.category === 'local') {
       setAdvancedOpen(true);
     }
     persist({
@@ -213,7 +219,7 @@ export function ByokVaultTab({
     if (Object.keys(headers).length === 0) {
       setStatus({
         ok: false,
-        message: 'يرجى لصق مفتاح API أولاً (أو اختيار Ollama للعمل المحلي).',
+        message: 'يرجى لصق مفتاح API أولاً (أو اختيار Ollama / LM Studio للعمل المحلي).',
       });
       keyInputRef.current?.focus();
       return;
@@ -237,7 +243,7 @@ export function ByokVaultTab({
       };
 
       const fetchedModels = Array.isArray(modelsJson.models)
-        ? modelsJson.models
+        ? sortModelsFreeFirst(modelsJson.models)
         : [];
       if (fetchedModels.length > 0) {
         setDiscoveredModels(fetchedModels);
@@ -302,7 +308,7 @@ export function ByokVaultTab({
       model: config.model.trim() || undefined,
       updatedAt: Date.now(),
     };
-    const nextProfiles = [newProfile, ...config.profiles].slice(0, 12);
+    const nextProfiles = [newProfile, ...config.profiles].slice(0, BYOK_MAX_PROFILES);
     persist({ ...config, enabled: true, profiles: nextProfiles });
     setProfileLabel('');
   };
@@ -399,7 +405,7 @@ export function ByokVaultTab({
             placeholder={
               activePreset && !activePreset.requiresKey
                 ? 'اختياري للنموذج المحلي'
-                : 'AIza... / sk-ant-... / sk-or-... / gsk_... / sk-...'
+                : 'AIza... / sk-or-... / gsk_... / csk-... / hf_... / sk-ant-... / sk-...'
             }
             className="flex-1 h-9 px-3 text-[12px] font-mono bg-[#F6F6F5] dark:bg-[#18181B] border border-[#D4D4D2] dark:border-[#3F3F46] text-[#18181B] dark:text-white focus:outline-none focus:border-[#18181B] dark:focus:border-white"
           />
@@ -530,31 +536,22 @@ export function ByokVaultTab({
         )}
       </div>
 
-      {/* Step 2: Optional quick provider selector */}
+      {/* Step 2: Full Market Provider Selector (Free / Flagship / Local) */}
       <div className="space-y-1.5">
         <div className="text-[11px] font-bold text-[#52525B] dark:text-[#A1A1AA]">
-          أو اختر المزوّد يدوياً
+          أو اختر المزوّد يدوياً ({BYOK_PRESETS.length} منصة متاحة)
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-          {BYOK_PRESETS.map((preset) => {
-            const isSelected = activePreset?.id === preset.id;
-            return (
-              <button
-                key={preset.id}
-                type="button"
-                data-testid={`byok-preset-${preset.id}`}
-                onClick={() => handleSelectPreset(preset)}
-                className={`post-press px-2.5 py-2 text-right border text-[11px] font-bold transition-colors ${
-                  isSelected
-                    ? 'bg-[#18181B] dark:bg-white text-white dark:text-[#18181B] border-[#18181B] dark:border-white'
-                    : 'bg-white dark:bg-[#202024] text-[#18181B] dark:text-white border-[#E4E4E2] dark:border-[#2C2C33] hover:bg-[#EBEBEA] dark:hover:bg-[#2C2C33]'
-                }`}
-              >
-                <div className="truncate">{preset.label}</div>
-              </button>
-            );
-          })}
-        </div>
+        <ProviderPresetGrid
+          selectedPresetId={activePreset?.id}
+          onSelect={handleSelectPreset}
+          columnsClassName="grid-cols-2 sm:grid-cols-4"
+          defaultFilter="all"
+        />
+        {activePreset?.notesAr && (
+          <p className="text-[10.5px] leading-snug text-[#52525B] dark:text-[#A1A1AA]">
+            {activePreset.notesAr}
+          </p>
+        )}
       </div>
 
       {/* Collapsible Advanced Settings (Base URL + Model ID) */}
@@ -653,7 +650,7 @@ export function ByokVaultTab({
                 />
                 <button
                   type="button"
-                  disabled={!config.apiKey.trim() && !config.baseUrl.trim()}
+                  disabled={!config.apiKey.trim() && !isLocalByokBaseUrl(config.baseUrl)}
                   onClick={handleSaveProfile}
                   className="post-press h-7 px-2.5 inline-flex items-center gap-1 bg-[#EBEBEA] dark:bg-[#2E2E35] hover:bg-[#18181B] dark:hover:bg-white text-[#18181B] dark:text-white hover:text-white dark:hover:text-[#18181B] text-[10.5px] font-bold border-0 disabled:opacity-45"
                 >
@@ -773,7 +770,16 @@ export function ByokVaultTab({
 
       <WorkspaceStorageCard />
 
-      <DriveSyncCard />
+      {!isDesktopRuntime() && (
+        <details className="bg-white dark:bg-[#202024] border border-[#E4E4E2] dark:border-[#2C2C33]">
+          <summary className="px-3 py-2 text-[10.5px] font-bold text-[#52525B] dark:text-[#A1A1AA] cursor-pointer hover:text-[#18181B] dark:hover:text-white">
+            مزامنة Google Drive الاختيارية (للويب فقط — غير مطلوبة محلياً)
+          </summary>
+          <div className="border-t border-[#E4E4E2] dark:border-[#2C2C33]">
+            <DriveSyncCard />
+          </div>
+        </details>
+      )}
     </div>
   );
 }

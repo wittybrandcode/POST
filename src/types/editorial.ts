@@ -183,7 +183,21 @@ export type EditorialSurgicalAction =
   | 'to_executive_memo';
 
 export type AiProviderSelection = 'auto' | 'gemini' | 'openai' | 'anthropic' | 'openrouter';
-export type OpenAiCompatiblePreset = 'openai' | 'deepseek' | 'groq' | 'xai';
+export type OpenAiCompatiblePreset =
+  | 'openai'
+  | 'deepseek'
+  | 'groq'
+  | 'xai'
+  | 'cerebras'
+  | 'sambanova'
+  | 'huggingface'
+  | 'github_models'
+  | 'mistral'
+  | 'nvidia'
+  | 'cohere'
+  | 'together'
+  | 'fireworks'
+  | 'siliconflow';
 
 export interface CompatiblePresetOption {
   id: OpenAiCompatiblePreset;

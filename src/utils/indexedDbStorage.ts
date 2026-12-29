@@ -614,7 +614,17 @@ export function parseAndValidateWorkspaceBackup(
     openaiPreset:
       rawPrefs.openaiPreset === 'deepseek' ||
       rawPrefs.openaiPreset === 'groq' ||
-      rawPrefs.openaiPreset === 'xai'
+      rawPrefs.openaiPreset === 'xai' ||
+      rawPrefs.openaiPreset === 'cerebras' ||
+      rawPrefs.openaiPreset === 'sambanova' ||
+      rawPrefs.openaiPreset === 'huggingface' ||
+      rawPrefs.openaiPreset === 'github_models' ||
+      rawPrefs.openaiPreset === 'mistral' ||
+      rawPrefs.openaiPreset === 'nvidia' ||
+      rawPrefs.openaiPreset === 'cohere' ||
+      rawPrefs.openaiPreset === 'together' ||
+      rawPrefs.openaiPreset === 'fireworks' ||
+      rawPrefs.openaiPreset === 'siliconflow'
         ? rawPrefs.openaiPreset
         : 'openai',
     modelOverrides: isPlainRecord(rawPrefs.modelOverrides)
