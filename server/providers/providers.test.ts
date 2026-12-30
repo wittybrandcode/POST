@@ -316,3 +316,55 @@ test('streamWithOpenAiCompatible retries once on pre-stream HTTP 503 and succeed
     globalThis.fetch = originalFetch;
   }
 });
+
+test('OpenAI-compatible and Anthropic clients reject 3xx redirects without forwarding credentials', async () => {
+  const originalFetch = globalThis.fetch;
+  let capturedRedirectMode: RequestRedirect | undefined;
+  globalThis.fetch = async (_url, init) => {
+    capturedRedirectMode = init?.redirect;
+    return new Response(null, {
+      status: 307,
+      headers: { location: 'https://evil.example/steal' },
+    });
+  };
+  try {
+    await assert.rejects(
+      () =>
+        streamWithOpenAiCompatible(
+          {
+            id: 'openai',
+            label: 'OpenAI',
+            model: 'gpt-4o-mini',
+            suggestedModels: ['gpt-4o-mini'],
+            secretEnvName: 'OPENAI_API_KEY',
+            apiKey: 'sk-test-secret',
+            baseUrl: 'https://api.openai.com/v1',
+          },
+          baseParams([]),
+        ),
+      /إعادة التوجيه/,
+    );
+    assert.equal(capturedRedirectMode, 'manual');
+
+    capturedRedirectMode = undefined;
+    await assert.rejects(
+      () =>
+        streamWithAnthropic(
+          {
+            id: 'anthropic',
+            label: 'Anthropic',
+            model: 'claude-sonnet-4-20250514',
+            suggestedModels: ['claude-sonnet-4-20250514'],
+            secretEnvName: 'ANTHROPIC_API_KEY',
+            apiKey: 'sk-ant-test-secret',
+            baseUrl: 'https://api.anthropic.com',
+          },
+          baseParams([]),
+        ),
+      /إعادة التوجيه/,
+    );
+    assert.equal(capturedRedirectMode, 'manual');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

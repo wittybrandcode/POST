@@ -73,8 +73,15 @@ export async function streamWithOpenAiCompatible(
       method: 'POST',
       headers,
       body: bodyJson,
+      redirect: 'manual',
       signal: params.abortSignal,
     });
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => {});
+      throw new Error(
+        `OpenAI-compatible provider (${cfg.id}) HTTP 400: تم حظر إعادة التوجيه حفاظاً على أمان المفتاح.`,
+      );
+    }
     if (response.ok || attempt === 1 || params.abortSignal.aborted) break;
     if (![429, 502, 503, 504].includes(response.status)) break;
     await response.body?.cancel().catch(() => {});
@@ -135,8 +142,12 @@ export async function testOpenAiCompatibleProvider(
       messages: [{ role: 'user', content: 'OK' }],
       ...(isReasoning ? { max_completion_tokens: 16 } : { max_tokens: 16 }),
     }),
+    redirect: 'manual',
     signal: abortSignal,
   });
+  if (resp.status >= 300 && resp.status < 400) {
+    throw new Error('HTTP 400: تم حظر إعادة التوجيه حفاظاً على أمان المفتاح.');
+  }
   if (!resp.ok) {
     const errText = await resp.text().catch(() => '');
     throw new Error(`HTTP ${resp.status}: ${sanitizeTextForLog(errText.slice(0, 200))}`);

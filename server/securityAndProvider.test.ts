@@ -233,9 +233,17 @@ test('fetchPublicUrlSafe blocks redirects to private targets and follows safe pu
   assert.equal(blockedRedirectRes, null);
 
   let callCount = 0;
+  let capturedSecondHeaders: Record<string, string> = {};
   const okRedirectRes = await fetchPublicUrlSafe('https://news.example.com/start', {
     lookupFn: publicDns,
-    fetchImpl: async (targetUrl) => {
+    headers: {
+      Authorization: 'Bearer sk-secret-should-strip',
+      'x-api-key': 'secret-api-key',
+      'x-goog-api-key': 'secret-goog-key',
+      'x-byok-key': 'secret-byok-key',
+      Accept: 'application/json',
+    },
+    fetchImpl: async (targetUrl, init) => {
       callCount += 1;
       if (callCount === 1) {
         return new Response(null, {
@@ -244,11 +252,17 @@ test('fetchPublicUrlSafe blocks redirects to private targets and follows safe pu
         });
       }
       assert.equal(String(targetUrl), 'https://aps.dz/final');
+      capturedSecondHeaders = (init?.headers ?? {}) as Record<string, string>;
       return new Response('ok', { status: 200 });
     },
   });
   assert.ok(okRedirectRes);
   assert.equal(await okRedirectRes.text(), 'ok');
+  assert.equal(capturedSecondHeaders.Accept, 'application/json');
+  assert.equal('Authorization' in capturedSecondHeaders, false);
+  assert.equal('x-api-key' in capturedSecondHeaders, false);
+  assert.equal('x-goog-api-key' in capturedSecondHeaders, false);
+  assert.equal('x-byok-key' in capturedSecondHeaders, false);
 });
 
 test('getAnthropicMaxTokens provides 8192 for modern models and caps legacy claude-3 opus/haiku at 4096', () => {

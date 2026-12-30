@@ -83,7 +83,13 @@ export async function postEditorialChatRequest(
   });
 
   if (response.status === 401 || response.status === 403) {
-    notifyAccessGateRequired();
+    const errBody = (await response
+      .clone()
+      .json()
+      .catch(() => ({}))) as { errorCode?: string };
+    if (!errBody.errorCode || errBody.errorCode === 'ACCESS_GATE_REQUIRED') {
+      notifyAccessGateRequired();
+    }
   }
 
   return response;

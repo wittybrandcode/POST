@@ -100,6 +100,7 @@ test('isAllowedByokBaseUrl blocks private/metadata IPs and gates localhost on AL
   try {
     process.env.ALLOW_LOCAL_LLM = 'false';
     assert.equal(isAllowedByokBaseUrl('https://api.openai.com/v1'), true);
+    assert.equal(isAllowedByokBaseUrl('http://api.openai.com/v1'), false);
     assert.equal(isAllowedByokBaseUrl('http://169.254.169.254/latest/meta-data'), false);
     assert.equal(isAllowedByokBaseUrl('http://192.168.1.5:11434/v1'), false);
     assert.equal(isAllowedByokBaseUrl('http://10.0.0.1:8080/v1'), false);
@@ -109,6 +110,8 @@ test('isAllowedByokBaseUrl blocks private/metadata IPs and gates localhost on AL
     process.env.ALLOW_LOCAL_LLM = 'true';
     assert.equal(isAllowedByokBaseUrl('http://localhost:11434/v1'), true);
     assert.equal(isAllowedByokBaseUrl('http://127.0.0.1:1234/v1'), true);
+    // Plaintext external HTTP stays blocked even when local LLM is allowed
+    assert.equal(isAllowedByokBaseUrl('http://example.com/v1'), false);
     // Private/metadata IPs stay blocked even when local LLM is allowed
     assert.equal(isAllowedByokBaseUrl('http://169.254.169.254/latest'), false);
     assert.equal(isAllowedByokBaseUrl('http://10.0.0.1:8080/v1'), false);
@@ -118,7 +121,7 @@ test('isAllowedByokBaseUrl blocks private/metadata IPs and gates localhost on AL
   }
 });
 
-test('sanitizeTextForLog redacts Gemini, OpenAI, Groq, xAI, Hugging Face, and GitHub key formats', () => {
+test('sanitizeTextForLog redacts Gemini, OpenAI, Groq, xAI, Hugging Face, GitHub, headers, and query keys', () => {
   assert.equal(
     sanitizeTextForLog('err AIzaSyD1234567890abcdefghijklmnop'),
     'err [REDACTED_GEMINI_KEY]',
@@ -142,5 +145,17 @@ test('sanitizeTextForLog redacts Gemini, OpenAI, Groq, xAI, Hugging Face, and Gi
   assert.equal(
     sanitizeTextForLog('key ghp_1234567890abcdefghijklmnop'),
     'key [REDACTED_API_KEY]',
+  );
+  assert.equal(
+    sanitizeTextForLog('key pplx-1234567890abcdef'),
+    'key [REDACTED_API_KEY]',
+  );
+  assert.equal(
+    sanitizeTextForLog('x-byok-key: my-custom-secret-value'),
+    'x-byok-key: [REDACTED]',
+  );
+  assert.equal(
+    sanitizeTextForLog('https://example.com/v1?api_key=secret12345&foo=1'),
+    'https://example.com/v1?api_key=[REDACTED]&foo=1',
   );
 });

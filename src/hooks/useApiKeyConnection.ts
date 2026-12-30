@@ -16,6 +16,10 @@ import {
   type ProviderErrorCode,
 } from '../utils/apiKeyManager';
 import {
+  clearEncryptedVault,
+  type VaultSecretPayload,
+} from '../utils/byokCrypto';
+import {
   BYOK_MAX_PROFILES,
   BYOK_PRESETS,
   buildByokHeadersFromConfig,
@@ -32,6 +36,7 @@ import {
   type ByokConfig,
   type ByokPresetOption,
   type ByokProfile,
+  type ByokProviderId,
 } from '../utils/byokStorage';
 import { formatDiagnosticArabic } from '../utils/errorDiagnostics';
 
@@ -89,13 +94,15 @@ export function useApiKeyConnection(options: UseApiKeyConnectionOptions) {
     [],
   );
 
-  // Reset transient state when modal/panel re-opens
+  // Reset transient state when modal/panel re-opens without auto-probing already saved keys
   React.useEffect(() => {
     if (!options.active) {
       abortRef.current?.abort();
       return;
     }
-    setByok(loadByokConfig());
+    const loaded = loadByokConfig();
+    const loadedKey = normalizeApiKeyInput(loaded.apiKey);
+    setByok(loaded);
     setHealthMap(loadKeyHealthMap());
     setDetectedPresetLabel(null);
     setDiscoveredModels([]);
@@ -103,7 +110,9 @@ export function useApiKeyConnection(options: UseApiKeyConnectionOptions) {
     setConnecting(false);
     setDiscoveringModels(false);
     lastModelFetchSigRef.current = '';
-    lastAutoConnectSigRef.current = '';
+    lastAutoConnectSigRef.current = loadedKey
+      ? buildConnectionFingerprint(loaded.activeProvider, loaded.baseUrl, loadedKey)
+      : '';
   }, [options.active]);
 
   React.useEffect(() => () => abortRef.current?.abort(), []);
@@ -515,10 +524,72 @@ export function useApiKeyConnection(options: UseApiKeyConnectionOptions) {
     [byok, persistByok],
   );
 
+  const clearPlainKey = React.useCallback(
+    (targetKey?: string) => {
+      abortRef.current?.abort();
+      const target = normalizeApiKeyInput(targetKey ?? byok.apiKey);
+      const nextProfiles = target
+        ? byok.profiles.filter((p) => normalizeApiKeyInput(p.apiKey) !== target)
+        : byok.profiles;
+      const keepLocal = isLocalByokBaseUrl(byok.baseUrl);
+      const next: ByokConfig = {
+        ...byok,
+        apiKey: '',
+        enabled: keepLocal,
+        profiles: nextProfiles,
+      };
+      setDetectedPresetLabel(null);
+      setDiscoveredModels([]);
+      lastModelFetchSigRef.current = '';
+      lastAutoConnectSigRef.current = '';
+      persistByok(next);
+    },
+    [byok, persistByok],
+  );
+
+  const applyUnlockedVault = React.useCallback(
+    (payload: VaultSecretPayload) => {
+      const cleanedKey = normalizeApiKeyInput(payload.apiKey);
+      if (!cleanedKey) return;
+      const validProviders: ByokProviderId[] = [
+        'gemini',
+        'openai',
+        'anthropic',
+        'openrouter',
+      ];
+      const hasValidProvider =
+        typeof payload.provider === 'string' &&
+        validProviders.includes(payload.provider as ByokProviderId);
+
+      if (hasValidProvider) {
+        setStatus(null);
+        setDiscoveredModels([]);
+        lastModelFetchSigRef.current = '';
+        lastAutoConnectSigRef.current = '';
+        const nextProvider = payload.provider as ByokProviderId;
+        const nextBase = payload.baseUrl ?? '';
+        const preset = findByokPreset(nextProvider, nextBase);
+        setDetectedPresetLabel(preset?.shortLabel ?? null);
+        setByok((prev) => ({
+          ...prev,
+          enabled: true,
+          activeProvider: nextProvider,
+          apiKey: cleanedKey,
+          baseUrl: nextBase,
+          model: payload.model ?? preset?.defaultModel ?? prev.model,
+        }));
+        return;
+      }
+      applyKeyInput(cleanedKey);
+    },
+    [applyKeyInput],
+  );
+
   const wipeAll = React.useCallback(() => {
     abortRef.current?.abort();
     clearByokConfig();
     clearKeyHealthMap();
+    clearEncryptedVault();
     setByok(createEmptyByokConfig());
     setHealthMap({});
     setDetectedPresetLabel(null);
@@ -549,6 +620,8 @@ export function useApiKeyConnection(options: UseApiKeyConnectionOptions) {
     connect,
     fetchModelsOnly,
     applyKeyInput,
+    applyUnlockedVault,
+    clearPlainKey,
     selectPreset,
     saveCurrentProfile,
     applyProfile,

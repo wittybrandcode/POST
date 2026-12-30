@@ -82,15 +82,19 @@ export async function requestSegmentRewrite(
     signal: params.signal,
   });
 
-  if (res.status === 401 || res.status === 403) {
-    notifyAccessGateRequired();
-  }
-
-  const data = (await res.json()) as {
+  const data = (await res.json().catch(() => ({}))) as {
     rewrittenText?: string;
     sources?: WebGroundingSource[];
     error?: string;
+    errorCode?: string;
   };
+
+  if (
+    (res.status === 401 || res.status === 403) &&
+    (!data.errorCode || data.errorCode === 'ACCESS_GATE_REQUIRED')
+  ) {
+    notifyAccessGateRequired();
+  }
 
   if (!res.ok || !data.rewrittenText) {
     return {

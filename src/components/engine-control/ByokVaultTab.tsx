@@ -441,8 +441,13 @@ export function ByokVaultTab({
 
       <ByokCryptoVaultSection
         currentApiKey={conn.byok.apiKey}
-        onUnlockKey={(decrypted) => conn.applyKeyInput(decrypted)}
-        onClearPlainKey={() => conn.persistByok({ ...conn.byok, apiKey: '' })}
+        currentMeta={{
+          provider: conn.byok.activeProvider,
+          baseUrl: conn.byok.baseUrl,
+          model: conn.byok.model,
+        }}
+        onUnlockPayload={(payload) => conn.applyUnlockedVault(payload)}
+        onClearPlainKey={() => conn.clearPlainKey(conn.byok.apiKey)}
       />
 
       <WorkspaceStorageCard />

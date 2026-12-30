@@ -27,7 +27,17 @@ function stripSecretsDeep<T>(input: T): T {
       lower === 'apikey' ||
       lower === 'byok' ||
       lower === 'accesstoken' ||
-      lower === 'refreshtoken'
+      lower === 'refreshtoken' ||
+      lower === 'x-byok-key' ||
+      lower === 'x-api-key' ||
+      lower === 'x-goog-api-key' ||
+      lower === 'authorization' ||
+      lower === 'passphrase' ||
+      lower === 'password' ||
+      lower === 'ciphertextbase64' ||
+      lower === 'encryptedvault' ||
+      lower === 'post_byok_encrypted_vault_v1' ||
+      lower === 'post_key_health_v1'
     ) {
       continue;
     }

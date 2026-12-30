@@ -8,7 +8,89 @@ export interface EncryptedSecretEnvelope {
   ciphertextBase64: string;
 }
 
+export const ENCRYPTED_VAULT_STORAGE_KEY = 'post_byok_encrypted_vault_v1';
+export const MIN_VAULT_ITERATIONS = 100_000;
+export const MAX_VAULT_ITERATIONS = 1_000_000;
+
+export interface VaultSecretPayload {
+  apiKey: string;
+  provider?: string;
+  baseUrl?: string;
+  model?: string;
+}
+
 const DEFAULT_ITERATIONS = 100_000;
+
+function isValidIterationCount(iterations: unknown): iterations is number {
+  return (
+    typeof iterations === 'number' &&
+    Number.isInteger(iterations) &&
+    iterations >= MIN_VAULT_ITERATIONS &&
+    iterations <= MAX_VAULT_ITERATIONS
+  );
+}
+
+export function loadEncryptedVault(): EncryptedSecretEnvelope | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(ENCRYPTED_VAULT_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as EncryptedSecretEnvelope;
+    if (
+      parsed?.version === 1 &&
+      parsed?.alg === 'AES-GCM' &&
+      parsed?.kdf === 'PBKDF2-SHA256' &&
+      isValidIterationCount(parsed.iterations) &&
+      typeof parsed.saltBase64 === 'string' &&
+      typeof parsed.ivBase64 === 'string' &&
+      typeof parsed.ciphertextBase64 === 'string'
+    ) {
+      return parsed;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearEncryptedVault(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(ENCRYPTED_VAULT_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors safely
+  }
+}
+
+export function serializeVaultPayload(payload: VaultSecretPayload): string {
+  return JSON.stringify({
+    v: 1,
+    apiKey: payload.apiKey,
+    ...(payload.provider ? { provider: payload.provider } : {}),
+    ...(payload.baseUrl !== undefined ? { baseUrl: payload.baseUrl } : {}),
+    ...(payload.model !== undefined ? { model: payload.model } : {}),
+  });
+}
+
+export function parseVaultPayload(decryptedText: string): VaultSecretPayload {
+  const trimmed = decryptedText.trim();
+  if (trimmed.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(trimmed) as Partial<VaultSecretPayload> & { v?: number };
+      if (parsed && parsed.v === 1 && typeof parsed.apiKey === 'string') {
+        return {
+          apiKey: parsed.apiKey,
+          ...(typeof parsed.provider === 'string' ? { provider: parsed.provider } : {}),
+          ...(typeof parsed.baseUrl === 'string' ? { baseUrl: parsed.baseUrl } : {}),
+          ...(typeof parsed.model === 'string' ? { model: parsed.model } : {}),
+        };
+      }
+    } catch {
+      // Fallback to legacy plain-string secret
+    }
+  }
+  return { apiKey: trimmed };
+}
 
 function bytesToBase64(bytes: Uint8Array): string {
   if (typeof Buffer !== 'undefined') {
@@ -95,7 +177,8 @@ export async function decryptSecretWithPassphrase(
     !envelope ||
     envelope.version !== 1 ||
     envelope.alg !== 'AES-GCM' ||
-    envelope.kdf !== 'PBKDF2-SHA256'
+    envelope.kdf !== 'PBKDF2-SHA256' ||
+    !isValidIterationCount(envelope.iterations)
   ) {
     throw new Error('تنسيق الخزنة المشفّرة غير صالح.');
   }

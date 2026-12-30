@@ -2,19 +2,30 @@ import React from 'react';
 import {
   CheckCircle2,
   ClipboardPaste,
+  Eye,
+  EyeOff,
   HardDrive,
   KeyRound,
+  Loader2,
   ShieldCheck,
   Sparkles,
   X,
 } from 'lucide-react';
+import { buildAuthorizedHeaders } from '../utils/accessGate';
+import { resolveApiUrl } from '../utils/apiBase';
 import {
-  BYOK_PRESETS,
+  upsertSavedProfile,
+  type ConnectProviderResponse,
+} from '../utils/apiKeyManager';
+import {
+  BYOK_MAX_PROFILES,
+  buildByokHeadersFromConfig,
   detectProviderFromApiKey,
   loadByokConfig,
   normalizeApiKeyInput,
   saveByokConfig,
 } from '../utils/byokStorage';
+import { formatDiagnosticArabic } from '../utils/errorDiagnostics';
 
 export const ONBOARDING_COMPLETED_KEY = 'post_onboarding_done_v1';
 
@@ -31,12 +42,16 @@ export function OnboardingModal({
 }: OnboardingModalProps) {
   const [step, setStep] = React.useState<1 | 2>(1);
   const [apiKey, setApiKey] = React.useState(() => loadByokConfig().apiKey);
+  const [showKey, setShowKey] = React.useState(false);
+  const [verifying, setVerifying] = React.useState(false);
   const [detectedLabel, setDetectedLabel] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
 
   React.useEffect(() => {
     if (!open) return;
     setStep(1);
+    setShowKey(false);
+    setVerifying(false);
     setNotice(null);
     const current = loadByokConfig().apiKey;
     setApiKey(current);
@@ -68,21 +83,76 @@ export function OnboardingModal({
     }
   };
 
-  const handleSaveStepOne = () => {
+  const handleSaveStepOne = async () => {
     const trimmed = normalizeApiKeyInput(apiKey);
-    if (trimmed) {
+    if (!trimmed) {
+      setStep(2);
+      return;
+    }
+
+    const detected = detectProviderFromApiKey(trimmed);
+    if (!detected) {
+      setNotice(
+        'لم نتمكن من تحديد المنصة تلقائياً من بادئة هذا المفتاح. اضغط «تخطي مؤقتاً» ثم اختر منصتك بدقة من «إعدادات الذكاء والمفاتيح».',
+      );
+      return;
+    }
+
+    setVerifying(true);
+    setNotice(null);
+    try {
       const current = loadByokConfig();
-      const detected = detectProviderFromApiKey(trimmed) ?? BYOK_PRESETS[0];
-      saveByokConfig({
+      const candidate = {
         ...current,
         enabled: true,
         apiKey: trimmed,
         activeProvider: detected.provider,
         baseUrl: detected.baseUrl,
         model: detected.defaultModel,
+      };
+      const resp = await fetch(resolveApiUrl('/api/providers/connect'), {
+        method: 'POST',
+        headers: {
+          ...buildAuthorizedHeaders({ 'Content-Type': 'application/json' }),
+          ...buildByokHeadersFromConfig(candidate),
+        },
+        body: JSON.stringify({
+          provider: detected.provider,
+          model: detected.defaultModel,
+        }),
       });
+      const json = (await resp.json().catch(() => ({}))) as Partial<ConnectProviderResponse>;
+      if (!json.ok) {
+        setNotice(formatDiagnosticArabic(json.message, resp.status));
+        return;
+      }
+      const chosenModel = json.selectedModel || detected.defaultModel;
+      const { profiles } = upsertSavedProfile(
+        current.profiles,
+        {
+          label: detected.shortLabel,
+          provider: detected.provider,
+          apiKey: trimmed,
+          baseUrl: detected.baseUrl || undefined,
+          model: chosenModel,
+        },
+        BYOK_MAX_PROFILES,
+      );
+      saveByokConfig({
+        ...candidate,
+        model: chosenModel,
+        profiles,
+      });
+      setStep(2);
+    } catch (err) {
+      setNotice(
+        formatDiagnosticArabic(
+          err instanceof Error ? err.message : 'تعذر التحقق من المفتاح حالياً.',
+        ),
+      );
+    } finally {
+      setVerifying(false);
     }
-    setStep(2);
   };
 
   const handleFinish = () => {
@@ -143,21 +213,36 @@ export function OnboardingModal({
                   <p className="text-[11px] leading-relaxed text-[#52525B] dark:text-[#A1A1AA]">
                     يعمل التطبيق محلياً بالكامل على جهازك. ألصق مفتاح أي منصة — مجانية
                     أو مدفوعة مثل Google Gemini أو OpenRouter (:free) أو Groq أو
-                    Cerebras أو Claude أو OpenAI — وسنتعرّف عليه تلقائياً.
+                    Cerebras أو Claude أو OpenAI — وسنتعرّف عليه ونتحقق من صلاحيته
+                    قبل حفظه.
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-1.5">
                 <input
-                  type="password"
+                  type={showKey ? 'text' : 'password'}
                   dir="ltr"
                   data-testid="onboarding-key-input"
                   value={apiKey}
+                  autoComplete="off"
+                  spellCheck={false}
                   onChange={(e) => handleKeyChange(e.target.value)}
                   placeholder="AIza... / sk-or-... / gsk_... / csk-... / sk-ant-... / sk-..."
                   className="flex-1 h-9 px-3 text-[11.5px] font-mono bg-[#F6F6F5] dark:bg-[#18181B] border border-[#D4D4D2] dark:border-[#3F3F46] text-[#18181B] dark:text-white focus:outline-none focus:border-[#18181B] dark:focus:border-white"
                 />
+                <button
+                  type="button"
+                  onClick={() => setShowKey((prev) => !prev)}
+                  aria-label={showKey ? 'إخفاء المفتاح' : 'إظهار المفتاح'}
+                  className="post-press h-9 w-9 inline-flex items-center justify-center bg-[#EBEBEA] dark:bg-[#2E2E35] text-[#18181B] dark:text-white border-0 shrink-0"
+                >
+                  {showKey ? (
+                    <EyeOff className="w-3.5 h-3.5" />
+                  ) : (
+                    <Eye className="w-3.5 h-3.5" />
+                  )}
+                </button>
                 <button
                   type="button"
                   onClick={() => void handlePaste()}
@@ -175,7 +260,10 @@ export function OnboardingModal({
                 </div>
               )}
               {notice && (
-                <div className="text-[11px] font-semibold text-[#B45309] dark:text-[#FBBF24]">
+                <div
+                  data-testid="onboarding-key-notice"
+                  className="px-2.5 py-1.5 text-[11px] font-semibold bg-[#FFFBEB] dark:bg-[#272011] border border-[#FDE68A] dark:border-[#594418] text-[#92400E] dark:text-[#FCD34D]"
+                >
                   {notice}
                 </div>
               )}
@@ -232,10 +320,12 @@ export function OnboardingModal({
             <button
               type="button"
               data-testid="onboarding-next-btn"
-              onClick={handleSaveStepOne}
-              className="h-7 px-4 text-[11px] font-bold text-white bg-[#F40009] hover:bg-[#D60008] border-0"
+              disabled={verifying}
+              onClick={() => void handleSaveStepOne()}
+              className="h-7 px-4 inline-flex items-center gap-1.5 text-[11px] font-bold text-white bg-[#F40009] hover:bg-[#D60008] border-0 disabled:opacity-60"
             >
-              متابعة
+              {verifying && <Loader2 className="w-3 h-3 animate-spin" />}
+              <span>{verifying ? 'جارٍ التحقق...' : 'متابعة'}</span>
             </button>
           ) : (
             <button

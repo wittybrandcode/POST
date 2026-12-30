@@ -584,6 +584,8 @@ export function redactSecretsForExport<T extends Record<string, unknown>>(
   delete clone.apiKey;
   delete clone.byok;
   delete clone[BYOK_STORAGE_KEY];
+  delete clone.post_byok_encrypted_vault_v1;
+  delete clone.post_key_health_v1;
   return clone;
 }
 

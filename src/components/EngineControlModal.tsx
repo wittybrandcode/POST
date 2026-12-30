@@ -891,10 +891,16 @@ export function EngineControlModal({
                       <WorkspaceStorageCard />
                       <ByokCryptoVaultSection
                         currentApiKey={conn.byok.apiKey}
-                        onUnlockKey={(decrypted) => handleKeyChange(decrypted)}
-                        onClearPlainKey={() =>
-                          conn.setByok((prev) => ({ ...prev, apiKey: '' }))
-                        }
+                        currentMeta={{
+                          provider: conn.byok.activeProvider,
+                          baseUrl: conn.byok.baseUrl,
+                          model: modelDraft.trim() || conn.byok.model,
+                        }}
+                        onUnlockPayload={(payload) => {
+                          conn.applyUnlockedVault(payload);
+                          if (payload.model) setModelDraft(payload.model);
+                        }}
+                        onClearPlainKey={() => conn.clearPlainKey(conn.byok.apiKey)}
                       />
                       {!desktopMode && (
                         <details className="bg-white dark:bg-[#202024] border border-[#E4E4E2] dark:border-[#2C2C33]">

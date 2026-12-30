@@ -111,7 +111,10 @@ export function registerEditorialRoutes(
 
       const byokCheck = inspectByokHeaders(req.headers);
       if (byokCheck.error) {
-        res.status(byokCheck.error.status).json({ error: byokCheck.error.message });
+        res.status(byokCheck.error.status).json({
+          errorCode: byokCheck.error.code,
+          error: byokCheck.error.message,
+        });
         return;
       }
 
@@ -394,7 +397,10 @@ export function registerEditorialRoutes(
 
       const byokCheck = inspectByokHeaders(req.headers);
       if (byokCheck.error) {
-        res.status(byokCheck.error.status).json({ error: byokCheck.error.message });
+        res.status(byokCheck.error.status).json({
+          errorCode: byokCheck.error.code,
+          error: byokCheck.error.message,
+        });
         return;
       }
 

@@ -149,6 +149,24 @@ export interface SafeFetchOptions {
 }
 
 const REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+const SENSITIVE_REDIRECT_HEADERS = new Set([
+  'authorization',
+  'proxy-authorization',
+  'cookie',
+  'x-api-key',
+  'x-goog-api-key',
+  'x-byok-key',
+]);
+
+function stripSensitiveHeaders(headers: Record<string, string>): Record<string, string> {
+  const clean: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    if (!SENSITIVE_REDIRECT_HEADERS.has(key.toLowerCase())) {
+      clean[key] = value;
+    }
+  }
+  return clean;
+}
 
 export async function fetchPublicUrlSafe(
   rawUrl: string,
@@ -158,6 +176,7 @@ export async function fetchPublicUrlSafe(
   const maxRedirects = Math.max(0, Math.min(5, options.maxRedirects ?? 3));
   const fetchFn = options.fetchImpl ?? fetch;
   let currentUrl = rawUrl.trim();
+  let currentHeaders: Record<string, string> = options.headers ? { ...options.headers } : {};
 
   for (let hop = 0; hop <= maxRedirects; hop += 1) {
     const check = await resolveAndValidatePublicUrl(currentUrl, options.lookupFn);
@@ -166,7 +185,7 @@ export async function fetchPublicUrlSafe(
     }
 
     const res = await fetchFn(check.parsed.toString(), {
-      headers: options.headers,
+      headers: currentHeaders,
       redirect: 'manual',
       signal: AbortSignal.timeout(timeoutMs),
     });
@@ -176,11 +195,17 @@ export async function fetchPublicUrlSafe(
       if (!location || hop >= maxRedirects) {
         return null;
       }
+      let nextParsed: URL;
       try {
-        currentUrl = new URL(location, check.parsed).toString();
+        nextParsed = new URL(location, check.parsed);
       } catch {
         return null;
       }
+      // Never forward API keys or session credentials across origins on redirect
+      if (nextParsed.origin !== check.parsed.origin) {
+        currentHeaders = stripSensitiveHeaders(currentHeaders);
+      }
+      currentUrl = nextParsed.toString();
       continue;
     }
 
@@ -196,10 +221,12 @@ export async function fetchPublicUrlSafe(
 export function sanitizeTextForLog(input: string): string {
   return input
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_GEMINI_KEY]')
-    .replace(/sk-(?:ant-|proj-|or-v1-)?[0-9A-Za-z_-]{16,}/g, '[REDACTED_API_KEY]')
-    .replace(/(?:gsk_|xai-|nvapi-|csk-|hf_)[0-9A-Za-z_-]{16,}/g, '[REDACTED_API_KEY]')
+    .replace(/sk-(?:ant-|proj-|svcacct-|or-v1-)?[0-9A-Za-z_-]{16,}/g, '[REDACTED_API_KEY]')
+    .replace(/(?:gsk_|xai-|nvapi-|csk-|hf_|pplx-|r8_|fw_|tgp_v1_)[0-9A-Za-z_-]{12,}/g, '[REDACTED_API_KEY]')
     .replace(/(?:github_pat_|ghp_)[0-9A-Za-z_-]{16,}/g, '[REDACTED_API_KEY]')
-    .replace(/Bearer\s+[0-9A-Za-z._-]{12,}/gi, 'Bearer [REDACTED]');
+    .replace(/Bearer\s+[0-9A-Za-z._-]{12,}/gi, 'Bearer [REDACTED]')
+    .replace(/((?:x-byok-key|x-goog-api-key|x-api-key)\s*[:=]\s*)[^\s,;]+/gi, '$1[REDACTED]')
+    .replace(/([?&](?:api_)?key=)[^&\s"']+/gi, '$1[REDACTED]');
 }
 
 export interface RateLimiterOptions {
@@ -277,7 +304,10 @@ export function verifyAccessKeyIfConfigured(req: Request, res: ExpressResponse, 
   const provided = bearer || headerToken;
 
   if (!provided) {
-    res.status(401).json({ error: 'الوصول مقيّد: يتطلب مفتاح وصول صالح في الترويسة.' });
+    res.status(401).json({
+      errorCode: 'ACCESS_GATE_REQUIRED',
+      error: 'الوصول مقيّد: يتطلب مفتاح وصول صالح في الترويسة.',
+    });
     return;
   }
 
@@ -287,7 +317,10 @@ export function verifyAccessKeyIfConfigured(req: Request, res: ExpressResponse, 
     expectedBuf.length !== providedBuf.length ||
     !crypto.timingSafeEqual(expectedBuf, providedBuf)
   ) {
-    res.status(403).json({ error: 'مفتاح الوصول غير صحيح.' });
+    res.status(403).json({
+      errorCode: 'ACCESS_GATE_REQUIRED',
+      error: 'مفتاح الوصول غير صحيح.',
+    });
     return;
   }
 

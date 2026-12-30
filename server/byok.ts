@@ -65,6 +65,10 @@ export function isAllowedByokBaseUrl(rawUrl: string): boolean {
   if (LOCAL_HOSTS.has(host)) {
     return isLocalLlmAllowed();
   }
+  // External endpoints carrying user API keys must use HTTPS strictly
+  if (parsed.protocol !== 'https:') {
+    return false;
+  }
   return isSafePublicHttpUrl(trimmed);
 }
 
@@ -145,7 +149,7 @@ export function inspectByokHeaders(
         code: 'INVALID_BASE_URL',
         status: 400,
         message:
-          'عنوان خادم المزود غير صالح أو محظور أمنياً (يجب أن يبدأ بـ https:// أو http:// لعنوان عام صحيح).',
+          'عنوان خادم المزود غير صالح أو غير مشفّر (يجب أن يبدأ بـ https:// للخوادم الخارجية).',
       },
     };
   }
@@ -337,7 +341,11 @@ async function fetchModelsResponse(
   signal: AbortSignal,
 ): Promise<Response | null> {
   if (isLocal && isLocalLlmAllowed()) {
-    return fetch(url, { headers, signal });
+    const resp = await fetch(url, { headers, redirect: 'manual', signal });
+    if (resp.status >= 300 && resp.status < 400) {
+      return null;
+    }
+    return resp;
   }
   return fetchPublicUrlSafe(url, {
     timeoutMs: 8000,

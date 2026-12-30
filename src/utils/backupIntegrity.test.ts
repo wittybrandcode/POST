@@ -8,13 +8,26 @@ import {
 test('createSignedBackupEnvelope strips nested secrets and validates cleanly', async () => {
   const envelope = await createSignedBackupEnvelope({
     sessions: [{ id: 's1', title: 'تقرير', apiKey: 'AIzaSecret1234567890' }],
+    profiles: [{ label: 'Gemini', apiKey: 'AIzaProfileSecret' }],
     apiKey: 'top-secret',
     byok: { enabled: true },
+    post_byok_encrypted_vault_v1: { ciphertextBase64: 'abc' },
+    post_key_health_v1: { fp: { status: 'verified' } },
+    'x-byok-key': 'header-secret',
+    passphrase: 'vault-password',
   });
   assert.equal('apiKey' in envelope.payload, false);
   assert.equal('byok' in envelope.payload, false);
+  assert.equal('post_byok_encrypted_vault_v1' in envelope.payload, false);
+  assert.equal('post_key_health_v1' in envelope.payload, false);
+  assert.equal('x-byok-key' in envelope.payload, false);
+  assert.equal('passphrase' in envelope.payload, false);
   assert.equal(
     'apiKey' in (envelope.payload.sessions[0] as Record<string, unknown>),
+    false,
+  );
+  assert.equal(
+    'apiKey' in (envelope.payload.profiles[0] as Record<string, unknown>),
     false,
   );
 

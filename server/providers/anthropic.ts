@@ -42,8 +42,14 @@ export async function streamWithAnthropic(
           : params.systemInstruction || undefined,
       messages: anthropicMessages,
     }),
+    redirect: 'manual',
     signal: params.abortSignal,
   });
+
+  if (response.status >= 300 && response.status < 400) {
+    await response.body?.cancel().catch(() => {});
+    throw new Error('Anthropic HTTP 400: تم حظر إعادة التوجيه حفاظاً على أمان المفتاح.');
+  }
 
   if (!response.ok || !response.body) {
     const errText = await response.text().catch(() => '');
@@ -105,8 +111,12 @@ export async function testAnthropicProvider(
       max_tokens: 4,
       messages: [{ role: 'user', content: 'OK' }],
     }),
+    redirect: 'manual',
     signal: abortSignal,
   });
+  if (resp.status >= 300 && resp.status < 400) {
+    throw new Error('HTTP 400: تم حظر إعادة التوجيه حفاظاً على أمان المفتاح.');
+  }
   if (!resp.ok) {
     const errText = await resp.text().catch(() => '');
     throw new Error(`HTTP ${resp.status}: ${sanitizeTextForLog(errText.slice(0, 200))}`);

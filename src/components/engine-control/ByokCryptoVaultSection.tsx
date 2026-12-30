@@ -8,41 +8,34 @@ import {
   XCircle,
 } from 'lucide-react';
 import {
+  ENCRYPTED_VAULT_STORAGE_KEY,
+  clearEncryptedVault,
   decryptSecretWithPassphrase,
   encryptSecretWithPassphrase,
+  loadEncryptedVault,
+  parseVaultPayload,
+  serializeVaultPayload,
   type EncryptedSecretEnvelope,
+  type VaultSecretPayload,
 } from '../../utils/byokCrypto';
-
-const ENCRYPTED_VAULT_STORAGE_KEY = 'post_byok_encrypted_vault_v1';
 
 interface ByokCryptoVaultSectionProps {
   currentApiKey: string;
-  onUnlockKey: (decryptedKey: string) => void;
+  currentMeta?: {
+    provider: string;
+    baseUrl: string;
+    model: string;
+  };
+  onUnlockKey?: (decryptedKey: string) => void;
+  onUnlockPayload?: (payload: VaultSecretPayload) => void;
   onClearPlainKey: () => void;
-}
-
-function loadEncryptedVault(): EncryptedSecretEnvelope | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = window.localStorage.getItem(ENCRYPTED_VAULT_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as EncryptedSecretEnvelope;
-    if (
-      parsed?.version === 1 &&
-      parsed?.alg === 'AES-GCM' &&
-      parsed?.kdf === 'PBKDF2-SHA256'
-    ) {
-      return parsed;
-    }
-    return null;
-  } catch {
-    return null;
-  }
 }
 
 export function ByokCryptoVaultSection({
   currentApiKey,
+  currentMeta,
   onUnlockKey,
+  onUnlockPayload,
   onClearPlainKey,
 }: ByokCryptoVaultSectionProps) {
   const [open, setOpen] = React.useState(false);
@@ -71,8 +64,16 @@ export function ByokCryptoVaultSection({
     }
     setBusy(true);
     try {
+      const secretPayload = currentMeta
+        ? serializeVaultPayload({
+            apiKey: currentApiKey.trim(),
+            provider: currentMeta.provider,
+            baseUrl: currentMeta.baseUrl,
+            model: currentMeta.model,
+          })
+        : currentApiKey.trim();
       const envelope = await encryptSecretWithPassphrase(
-        currentApiKey.trim(),
+        secretPayload,
         passphrase,
       );
       window.localStorage.setItem(
@@ -85,7 +86,7 @@ export function ByokCryptoVaultSection({
       setStatus({
         ok: true,
         message:
-          'تم تشفير المفتاح محلياً (AES-GCM) ومسح النسخة المكشوفة من الحقل.',
+          'تم تشفير المفتاح محلياً (AES-GCM) وحذف النسخة المكشوفة من المتصفح.',
       });
     } catch (err) {
       setStatus({
@@ -108,7 +109,12 @@ export function ByokCryptoVaultSection({
     setBusy(true);
     try {
       const decrypted = await decryptSecretWithPassphrase(vault, passphrase);
-      onUnlockKey(decrypted);
+      const parsed = parseVaultPayload(decrypted);
+      if (onUnlockPayload) {
+        onUnlockPayload(parsed);
+      } else {
+        onUnlockKey?.(parsed.apiKey);
+      }
       setPassphrase('');
       setStatus({
         ok: true,
@@ -126,11 +132,7 @@ export function ByokCryptoVaultSection({
   };
 
   const handleRemoveVault = () => {
-    try {
-      window.localStorage.removeItem(ENCRYPTED_VAULT_STORAGE_KEY);
-    } catch {
-      // Ignore storage errors
-    }
+    clearEncryptedVault();
     setVault(null);
     setPassphrase('');
     setStatus({ ok: true, message: 'تم حذف الخزنة المشفّرة من هذا المتصفح.' });
