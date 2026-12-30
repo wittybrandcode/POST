@@ -71,8 +71,14 @@ export const BYOK_PRESETS: ByokPresetOption[] = [
     baseUrl: '',
     keyHintUrl: 'https://aistudio.google.com/apikey',
     keyHintLabel: 'مفتاح مجاني من AI Studio',
-    defaultModel: 'gemini-2.5-flash',
-    suggestedModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+    defaultModel: 'gemini-3-flash-preview',
+    suggestedModels: [
+      'gemini-3-flash-preview',
+      'gemini-3.1-flash-lite-preview',
+      'gemini-3.5-flash',
+      'gemini-3.5-flash-lite',
+      'gemini-2.5-flash',
+    ],
     requiresKey: true,
     tier: 'free',
     tierBadgeAr: 'باقة مجانية',
@@ -514,6 +520,7 @@ export function saveByokConfig(config: ByokConfig): void {
       profiles: config.profiles.slice(0, BYOK_MAX_PROFILES),
     };
     window.localStorage.setItem(BYOK_STORAGE_KEY, JSON.stringify(safe));
+    window.dispatchEvent(new Event('post:byok-updated'));
   } catch {
     // Ignore storage quota errors safely
   }
@@ -523,6 +530,7 @@ export function clearByokConfig(): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.removeItem(BYOK_STORAGE_KEY);
+    window.dispatchEvent(new Event('post:byok-updated'));
   } catch {
     // Ignore storage errors safely
   }

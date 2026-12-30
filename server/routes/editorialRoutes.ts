@@ -323,6 +323,9 @@ export function registerEditorialRoutes(
           onChunk: (text) => {
             sendEvent({ type: 'chunk', text });
           },
+          onReset: () => {
+            sendEvent({ type: 'reset' });
+          },
           onSource: (source) => {
             if (!collectedSources.has(source.url) && collectedSources.size < 12) {
               collectedSources.set(source.url, source);
@@ -515,6 +518,9 @@ export function registerEditorialRoutes(
           abortSignal: abortController.signal,
           onChunk: (chunk) => {
             output += chunk;
+          },
+          onReset: () => {
+            output = '';
           },
           onSource: (source) => {
             if (collectedSources.length < 6) {

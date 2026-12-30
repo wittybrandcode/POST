@@ -308,6 +308,14 @@ export function useEditorialStream({
                 provider: parsed.provider,
                 model: parsed.model,
               }));
+            } else if (parsed.type === 'reset') {
+              receivedContent = false;
+              accumulatedOutputText = '';
+              updateAssistantMessage((m) => ({
+                ...m,
+                text: '',
+                error: undefined,
+              }));
             } else if (parsed.type === 'error') {
               receivedError = true;
               finalErrorText = formatDiagnosticArabic(parsed.message);

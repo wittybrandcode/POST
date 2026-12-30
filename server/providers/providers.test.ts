@@ -282,3 +282,37 @@ test('connectAndVerifyProvider blocks public-catalog spoofing, filters TTS model
   assert.deepEqual(triedModels, ['gemini-2.5-flash', 'gemini-2.5-pro']);
 });
 
+test('streamWithOpenAiCompatible retries once on pre-stream HTTP 503 and succeeds', async () => {
+  const originalFetch = globalThis.fetch;
+  let calls = 0;
+  globalThis.fetch = async () => {
+    calls += 1;
+    if (calls === 1) {
+      return new Response('temporary overload', { status: 503 });
+    }
+    return sseResponse([
+      'data: {"choices":[{"delta":{"content":"جاهز"}}]}',
+      'data: [DONE]',
+    ]);
+  };
+  try {
+    const chunks: string[] = [];
+    const res = await streamWithOpenAiCompatible(
+      {
+        id: 'openrouter',
+        label: 'OpenRouter',
+        model: 'meta-llama/llama-3.3-70b-instruct:free',
+        suggestedModels: ['meta-llama/llama-3.3-70b-instruct:free'],
+        secretEnvName: 'OPENROUTER_API_KEY',
+        apiKey: 'sk-or-test',
+        baseUrl: 'https://openrouter.ai/api/v1',
+      },
+      baseParams(chunks),
+    );
+    assert.equal(calls, 2);
+    assert.deepEqual(chunks, ['جاهز']);
+    assert.equal(res.emittedChars, 4);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

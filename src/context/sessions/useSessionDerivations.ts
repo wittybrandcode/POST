@@ -1,4 +1,9 @@
 import React from 'react';
+import {
+  findByokPreset,
+  isByokConfigActive,
+  loadByokConfig,
+} from '../../utils/byokStorage';
 import type {
   AiProviderSelection,
   ArticleOutputFormat,
@@ -79,11 +84,26 @@ export function useSessionDerivations({
     return enginePrefs.modelOverrides[targetId];
   }, [activeProviderOption?.id, enginePrefs.modelOverrides, selectedProvider]);
 
+  const [byokVersion, setByokVersion] = React.useState(0);
+  React.useEffect(() => {
+    const onByokUpdated = () => setByokVersion((v) => v + 1);
+    window.addEventListener('post:byok-updated', onByokUpdated);
+    return () => window.removeEventListener('post:byok-updated', onByokUpdated);
+  }, []);
+
   const activeEngineSummary = React.useMemo(() => {
+    void byokVersion;
+    const byokCfg = loadByokConfig();
+    if (isByokConfigActive(byokCfg)) {
+      const preset = findByokPreset(byokCfg.activeProvider, byokCfg.baseUrl);
+      const label = preset?.shortLabel ?? byokCfg.activeProvider;
+      const model = byokCfg.model.trim() || preset?.defaultModel || 'تلقائي';
+      return `${label} (مفتاحك) · ${model}`;
+    }
     if (!activeProviderOption) return 'Google Gemini';
     const model = activeModelOverride || activeProviderOption.model;
     return `${activeProviderOption.label} · ${model}`;
-  }, [activeModelOverride, activeProviderOption]);
+  }, [activeModelOverride, activeProviderOption, byokVersion]);
 
   const latestCompletedModelMsg = React.useMemo(() => {
     if (!activeSession || isCurrentSessionStreaming) return null;

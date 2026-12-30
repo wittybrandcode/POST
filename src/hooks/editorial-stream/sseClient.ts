@@ -26,6 +26,7 @@ export type EditorialSseEvent =
       telemetry: EvidenceTelemetry;
     }
   | { type: 'meta'; provider: string; model: string; cachedTokens?: number }
+  | { type: 'reset' }
   | { type: 'error'; message?: string };
 
 export interface EditorialChatRequestParams {
@@ -191,6 +192,8 @@ export function parseSseBuffer(buffer: string): {
           ? { cachedTokens: parsed.cachedTokens }
           : {}),
       });
+    } else if (parsed.type === 'reset') {
+      events.push({ type: 'reset' });
     } else if (parsed.type === 'error') {
       events.push({ type: 'error', message: parsed.message });
     }

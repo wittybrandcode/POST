@@ -52,30 +52,40 @@ export async function streamWithOpenAiCompatible(
     !cfg.baseUrl?.includes('localhost');
   const isReasoning = isOpenAiReasoningModel(cfg.model);
 
-  const response = await fetch(endpoint, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({
-      model: cfg.model,
-      messages: openAiMessages,
-      stream: true,
-      ...(isReasoning ? {} : { temperature: 0.45 }),
-      ...(isOfficialOpenAi
-        ? {
-            stream_options: { include_usage: true },
-            ...(params.staticSystemInstruction
-              ? { prompt_cache_key: `post-editorial-${params.mode}` }
-              : {}),
-          }
-        : {}),
-    }),
-    signal: params.abortSignal,
+  const bodyJson = JSON.stringify({
+    model: cfg.model,
+    messages: openAiMessages,
+    stream: true,
+    ...(isReasoning ? {} : { temperature: 0.45 }),
+    ...(isOfficialOpenAi
+      ? {
+          stream_options: { include_usage: true },
+          ...(params.staticSystemInstruction
+            ? { prompt_cache_key: `post-editorial-${params.mode}` }
+            : {}),
+        }
+      : {}),
   });
 
-  if (!response.ok || !response.body) {
-    const errText = await response.text().catch(() => '');
+  let response: Response | null = null;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      body: bodyJson,
+      signal: params.abortSignal,
+    });
+    if (response.ok || attempt === 1 || params.abortSignal.aborted) break;
+    if (![429, 502, 503, 504].includes(response.status)) break;
+    await response.body?.cancel().catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, 650));
+  }
+
+  if (!response || !response.ok || !response.body) {
+    const status = response?.status ?? 502;
+    const errText = response ? await response.text().catch(() => '') : '';
     throw new Error(
-      `OpenAI-compatible provider (${cfg.id}) HTTP ${response.status}: ${sanitizeTextForLog(errText.slice(0, 300))}`,
+      `OpenAI-compatible provider (${cfg.id}) HTTP ${status}: ${sanitizeTextForLog(errText.slice(0, 300))}`,
     );
   }
 

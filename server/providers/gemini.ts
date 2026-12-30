@@ -190,13 +190,21 @@ export async function streamWithGemini(
   const isLegacyGeminiModel = /^gemini-(?:1|2)\./i.test(cfg.model);
   const rawChain = (
     isLegacyGeminiModel
-      ? [cfg.model, 'gemini-2.5-flash', 'gemini-2.0-flash']
+      ? [
+          cfg.model,
+          'gemini-3-flash-preview',
+          'gemini-3.1-flash-lite-preview',
+          'gemini-3.5-flash-lite',
+          'gemini-2.5-flash',
+        ]
       : [
           cfg.model,
           cfg.fallbackModel,
+          'gemini-3-flash-preview',
+          'gemini-3.1-flash-lite-preview',
+          'gemini-3.5-flash-lite',
           'gemini-3.6-flash',
           'gemini-3.5-flash',
-          'gemini-3.5-flash-lite',
         ]
   ).filter((m): m is string => Boolean(m));
 
@@ -216,6 +224,7 @@ export async function streamWithGemini(
   let activeModel = orderedChain[0];
   let result: { emittedChars: number; cachedTokens: number } | null = null;
   let lastError: unknown = null;
+  let midStreamResetsUsed = 0;
 
   for (let i = 0; i < orderedChain.length; i += 1) {
     const candidate = orderedChain[i];
@@ -225,6 +234,7 @@ export async function streamWithGemini(
       ? FIRST_TOKEN_TIMEOUT_PRIMARY_MS
       : FIRST_TOKEN_TIMEOUT_FALLBACK_MS;
     activeModel = candidate;
+    const emittedBeforeAttempt = emittedAcrossAllAttempts;
 
     try {
       result = await runModel(candidate, allowToolsOnCandidate, timeoutMs);
@@ -232,8 +242,26 @@ export async function streamWithGemini(
       break;
     } catch (err) {
       lastError = err;
-      // Never retry/fallback once chunks were already streamed (prevents concatenated duplicate articles).
-      if (emittedAcrossAllAttempts > 0 || params.abortSignal.aborted) {
+      const emittedDuringThisAttempt = emittedAcrossAllAttempts - emittedBeforeAttempt;
+      const canMidStreamReset =
+        emittedDuringThisAttempt > 0 &&
+        midStreamResetsUsed < 1 &&
+        typeof params.onReset === 'function' &&
+        !params.abortSignal.aborted &&
+        i < orderedChain.length - 1 &&
+        canContinueFallbackChain(err);
+
+      if (canMidStreamReset) {
+        midStreamResetsUsed += 1;
+        emittedAcrossAllAttempts = 0;
+        const { kind, cooldownMs } = sharedGeminiCooldowns.recordFailure(candidate, err);
+        logFallback(candidate, orderedChain[i + 1], err, `mid_stream_${kind}`, cooldownMs);
+        params.onReset?.();
+        continue;
+      }
+
+      // Never retry/fallback once chunks were already streamed without an explicit reset handler.
+      if (emittedDuringThisAttempt > 0 || emittedAcrossAllAttempts > 0 || params.abortSignal.aborted) {
         throw err;
       }
 

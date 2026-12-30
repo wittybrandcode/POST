@@ -53,7 +53,10 @@ const NON_TEXT_MODEL_PATTERNS = [
 ];
 
 const RECOMMENDED_PRIORITY_PATTERNS: Array<{ re: RegExp; score: number }> = [
-  { re: /^gemini-3\.[56]-flash$/i, score: 120 },
+  { re: /^gemini-3-flash-preview$/i, score: 124 },
+  { re: /^gemini-3\.1-flash-lite-preview$/i, score: 121 },
+  { re: /^gemini-3\.5-flash-lite$/i, score: 118 },
+  { re: /^gemini-3\.[56]-flash$/i, score: 116 },
   { re: /^gemini-2\.5-flash$/i, score: 112 },
   { re: /^gemini-2\.5-pro$/i, score: 110 },
   { re: /^gemini-3\.[0-9]+-pro/i, score: 108 },

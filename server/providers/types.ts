@@ -56,6 +56,7 @@ export interface StreamGenerationParams {
   allowUrlContextTool: boolean;
   abortSignal: AbortSignal;
   onChunk: (text: string) => void;
+  onReset?: () => void;
   onSource: (source: WebGroundingSource) => void;
 }
 
