@@ -26,6 +26,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Verify unified version parity & release readiness
+        run: npm run check:release-ready
+
       - name: Verify constitution, types, rules, client & server build
         run: npm run check:prod
 

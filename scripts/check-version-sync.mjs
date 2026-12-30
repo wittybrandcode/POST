@@ -1,34 +1,29 @@
 #!/usr/bin/env node
 /**
- * Verifies version parity across package.json, src-tauri/tauri.conf.json,
- * src-tauri/Cargo.toml, and an optional git tag (e.g. `v1.0.0`).
+ * Verifies strict version parity across:
+ *   1. package.json
+ *   2. src-tauri/tauri.conf.json
+ *   3. src-tauri/Cargo.toml
+ *   4. src/constants/version.ts (APP_SEMVER, APP_VERSION, APP_RELEASE_LABEL)
+ *   5. public/sw.js (CACHE_NAME)
+ *   + optional git tag argument (e.g. `v1.0.0`)
  */
-import fs from 'node:fs';
-import path from 'node:path';
+import { checkVersionParity, readRepoVersions } from './lib/versioning.mjs';
 
 const root = process.cwd();
-const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
-const tauriConf = JSON.parse(
-  fs.readFileSync(path.join(root, 'src-tauri', 'tauri.conf.json'), 'utf8'),
-);
-const cargoToml = fs.readFileSync(path.join(root, 'src-tauri', 'Cargo.toml'), 'utf8');
-const cargoMatch = cargoToml.match(/\[package\][\s\S]*?^version\s*=\s*"([^"]+)"/m);
+const tagArg = process.argv[2]?.trim() ?? '';
+const versions = readRepoVersions(root);
+const result = checkVersionParity(versions, tagArg);
 
-const versions = {
-  'package.json': pkg.version,
-  'src-tauri/tauri.conf.json': tauriConf.version,
-  'src-tauri/Cargo.toml': cargoMatch?.[1] ?? 'MISSING',
-};
-
-const tagArg = process.argv[2]?.trim();
-if (tagArg) {
-  versions['git tag'] = tagArg.replace(/^v/, '');
-}
-
-const unique = new Set(Object.values(versions));
-if (unique.size !== 1 || unique.has('MISSING')) {
-  console.error('[check-version-sync] Version mismatch detected:', versions);
+if (!result.ok) {
+  console.error('[check-version-sync] Version mismatch detected:');
+  for (const err of result.mismatches) {
+    console.error(`  - ${err}`);
+  }
+  console.error('Run: npm run version:bump -- <patch|minor|major|X.Y.Z>');
   process.exit(1);
 }
 
-console.log(`[check-version-sync] OK — unified version ${pkg.version}`);
+console.log(
+  `[check-version-sync] OK — unified v${result.version} (${versions.appReleaseLabel}, cache ${versions.swCacheName})`,
+);

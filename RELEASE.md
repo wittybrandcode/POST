@@ -12,12 +12,15 @@
    - يبني `dist/` و`dist-server/server.js` ويجمّع الـ Sidecar `post-server-x86_64-pc-windows-msvc.exe`.
    - يبني مثبّت **`POST_<version>_x64-setup.exe`** وينشره/يحدّثه تلقائياً في **GitHub Releases** تحت وسم `v<version>` (ومعه `.sig` و`latest.json` عند إعداد مفاتيح التوقيع).
 
-لإصدار رقم جديد (يُفعّل التحديث الآلي للتطبيقات المثبّتة مسبقاً):
+لإصدار رقم جديد (يحدّث الملفات الخمسة المرجعية تلقائياً ويُفعّل التحديث للتطبيقات المثبّتة مسبقاً):
 ```bash
-npm run version:bump -- 1.1.0
+npm run version:bump -- minor   # أو patch أو major أو رقم صريح مثل 1.1.0
+# ثم وثّق التغييرات في CHANGELOG.md وتحقق عبر: npm run check:release-ready
 git commit -am "chore(release): v1.1.0"
-git push
+git tag -a v1.1.0 -m "POST v1.1.0"
+git push --follow-tags
 ```
+> راجع [`VERSIONING.md`](./VERSIONING.md) لمنهجية الترقيم الكاملة وسياسة التخلص من النسخ القديمة، و[`CHANGELOG.md`](./CHANGELOG.md) لسجل الإصدارات بدءاً من **`v1.0.0`**.
 
 ## 2. تفعيل التوقيع والتحديث الآلي (المرحلة 4 — مرّة واحدة)
 

@@ -1,6 +1,7 @@
 /**
  * Single source of truth for the unified POST release version and repository metadata.
- * Keep in sync with `package.json` ("1.0.0") and the constitution baseline ("1.0").
+ * Managed atomically via `npm run version:bump -- <patch|minor|major|X.Y.Z>` across:
+ * package.json ("1.0.0"), src-tauri/tauri.conf.json, src-tauri/Cargo.toml, and public/sw.js.
  */
 export const APP_VERSION = '1.0' as const;
 export const APP_SEMVER = '1.0.0' as const;

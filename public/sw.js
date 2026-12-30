@@ -1,4 +1,4 @@
-const CACHE_NAME = 'post-editorial-shell-v1';
+const CACHE_NAME = 'post-editorial-shell-v1.0.0';
 const APP_SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
