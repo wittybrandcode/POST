@@ -16,7 +16,7 @@ import {
   generateWithConfiguredProvider,
   getPublicProvidersInfo,
 } from '../aiProvider.ts';
-import { parseByokHeaders } from '../byok.ts';
+import { inspectByokHeaders } from '../byok.ts';
 import { sanitizeIncomingAttachments } from '../documentExtractor.ts';
 import { searchInternetEditorialImages } from '../imageSearch.ts';
 import {
@@ -109,8 +109,14 @@ export function registerEditorialRoutes(
         return;
       }
 
+      const byokCheck = inspectByokHeaders(req.headers);
+      if (byokCheck.error) {
+        res.status(byokCheck.error.status).json({ error: byokCheck.error.message });
+        return;
+      }
+
       const providerInfo = (deps.getProvidersInfoFn ?? getPublicProvidersInfo)();
-      if (!providerInfo.providers.some((p) => p.configured)) {
+      if (!byokCheck.byok && !providerInfo.providers.some((p) => p.configured)) {
         const formatted = formatProviderErrorMessage(
           new Error('NO_PROVIDER_CONFIGURED'),
         );
@@ -306,7 +312,7 @@ export function registerEditorialRoutes(
           requestedProvider: selection.requestedProvider,
           requestedModel: selection.requestedModel,
           compatiblePreset: selection.compatiblePreset,
-          byok: parseByokHeaders(req.headers),
+          byok: byokCheck.byok,
           messages: providerMessages,
           systemInstruction: promptParts.combined,
           staticSystemInstruction: promptParts.staticPrefix,
@@ -383,8 +389,14 @@ export function registerEditorialRoutes(
         return;
       }
 
-      const providerInfo = getPublicProvidersInfo();
-      if (!providerInfo.providers.some((p) => p.configured)) {
+      const byokCheck = inspectByokHeaders(req.headers);
+      if (byokCheck.error) {
+        res.status(byokCheck.error.status).json({ error: byokCheck.error.message });
+        return;
+      }
+
+      const providerInfo = (deps.getProvidersInfoFn ?? getPublicProvidersInfo)();
+      if (!byokCheck.byok && !providerInfo.providers.some((p) => p.configured)) {
         const formatted = formatProviderErrorMessage(
           new Error('NO_PROVIDER_CONFIGURED'),
         );
@@ -491,11 +503,11 @@ export function registerEditorialRoutes(
 
       try {
         let output = '';
-        const gen = await generateWithConfiguredProvider({
+        const gen = await (deps.generateFn ?? generateWithConfiguredProvider)({
           requestedProvider: parsed.selection.requestedProvider,
           requestedModel: parsed.selection.requestedModel,
           compatiblePreset: parsed.selection.compatiblePreset,
-          byok: parseByokHeaders(req.headers),
+          byok: byokCheck.byok,
           messages: [{ role: 'user', text: userPrompt }],
           systemInstruction,
           mode: parsed.selection.mode,

@@ -197,7 +197,8 @@ export function sanitizeTextForLog(input: string): string {
   return input
     .replace(/AIza[0-9A-Za-z_-]{20,}/g, '[REDACTED_GEMINI_KEY]')
     .replace(/sk-(?:ant-|proj-|or-v1-)?[0-9A-Za-z_-]{16,}/g, '[REDACTED_API_KEY]')
-    .replace(/(?:gsk_|xai-|nvapi-|csk-)[0-9A-Za-z_-]{16,}/g, '[REDACTED_API_KEY]')
+    .replace(/(?:gsk_|xai-|nvapi-|csk-|hf_)[0-9A-Za-z_-]{16,}/g, '[REDACTED_API_KEY]')
+    .replace(/(?:github_pat_|ghp_)[0-9A-Za-z_-]{16,}/g, '[REDACTED_API_KEY]')
     .replace(/Bearer\s+[0-9A-Za-z._-]{12,}/gi, 'Bearer [REDACTED]');
 }
 

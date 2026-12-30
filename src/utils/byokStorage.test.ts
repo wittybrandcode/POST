@@ -12,6 +12,7 @@ import {
   getRecommendedFreePresets,
   isByokConfigActive,
   isLocalByokBaseUrl,
+  normalizeApiKeyInput,
   redactSecretsForExport,
   shouldPreservePresetOnDetect,
   sortModelsFreeFirst,
@@ -165,5 +166,24 @@ test('isByokConfigActive mirrors usable header state', () => {
       baseUrl: 'http://localhost:11434/v1',
     }),
     true,
+  );
+});
+
+test('normalizeApiKeyInput strips whitespace, surrounding quotes, and Bearer prefix', () => {
+  assert.equal(normalizeApiKeyInput('  "sk-or-v1-abc123"  '), 'sk-or-v1-abc123');
+  assert.equal(normalizeApiKeyInput("'AIzaSyTest123456'"), 'AIzaSyTest123456');
+  assert.equal(normalizeApiKeyInput('Bearer sk-proj-xyz987'), 'sk-proj-xyz987');
+  assert.equal(normalizeApiKeyInput('  "Bearer gsk_abc123"  '), 'gsk_abc123');
+  assert.equal(detectProviderFromApiKey('Bearer sk-or-v1-abc123')?.id, 'openrouter');
+  assert.equal(
+    buildByokHeadersFromConfig({
+      enabled: true,
+      activeProvider: 'openrouter',
+      apiKey: 'Bearer "sk-or-v1-clean"',
+      baseUrl: 'https://openrouter.ai/api/v1',
+      model: '',
+      profiles: [],
+    })['x-byok-key'],
+    'sk-or-v1-clean',
   );
 });

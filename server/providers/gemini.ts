@@ -14,6 +14,10 @@ import {
   sleepWithAbort,
 } from './failover.ts';
 
+export function supportsGeminiThinkingLevel(model: string): boolean {
+  return /^gemini-[3-9]/i.test(model.trim());
+}
+
 export function resolveGeminiThinkingLevel(
   model: string,
   mode: StreamGenerationParams['mode'],
@@ -57,6 +61,7 @@ export async function streamWithGemini(
     targetModel: string,
     useTools: boolean,
     firstTokenTimeoutMs: number,
+    useThinkingConfig = supportsGeminiThinkingLevel(targetModel),
   ): Promise<{ emittedChars: number; cachedTokens: number }> => {
     const thinkingLevel = resolveGeminiThinkingLevel(targetModel, params.mode);
     const attemptController = new AbortController();
@@ -86,7 +91,7 @@ export async function streamWithGemini(
         contents,
         config: {
           systemInstruction: params.systemInstruction || undefined,
-          thinkingConfig: { thinkingLevel },
+          ...(useThinkingConfig ? { thinkingConfig: { thinkingLevel } } : {}),
           ...(useTools && tools.length > 0 ? { tools } : {}),
           abortSignal: attemptController.signal,
         },
@@ -182,13 +187,18 @@ export async function streamWithGemini(
     );
   };
 
-  const rawChain = [
-    cfg.model,
-    cfg.fallbackModel,
-    'gemini-3.6-flash',
-    'gemini-3.5-flash',
-    'gemini-3.5-flash-lite',
-  ].filter((m): m is string => Boolean(m));
+  const isLegacyGeminiModel = /^gemini-(?:1|2)\./i.test(cfg.model);
+  const rawChain = (
+    isLegacyGeminiModel
+      ? [cfg.model, 'gemini-2.5-flash', 'gemini-2.0-flash']
+      : [
+          cfg.model,
+          cfg.fallbackModel,
+          'gemini-3.6-flash',
+          'gemini-3.5-flash',
+          'gemini-3.5-flash-lite',
+        ]
+  ).filter((m): m is string => Boolean(m));
 
   const orderedChain = sharedGeminiCooldowns.orderModelsByHealth(rawChain);
   if (orderedChain[0] !== cfg.model) {
@@ -227,7 +237,22 @@ export async function streamWithGemini(
         throw err;
       }
 
-      if (shouldRetrySameModelWithoutTools(err, allowToolsOnCandidate)) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      if (
+        supportsGeminiThinkingLevel(candidate) &&
+        /INVALID_ARGUMENT|\b400\b/i.test(errMsg) &&
+        /thinking/i.test(errMsg)
+      ) {
+        try {
+          result = await runModel(candidate, allowToolsOnCandidate, timeoutMs, false);
+          sharedGeminiCooldowns.recordSuccess(candidate);
+          break;
+        } catch (retryErr) {
+          lastError = retryErr;
+        }
+      }
+
+      if (shouldRetrySameModelWithoutTools(lastError, allowToolsOnCandidate)) {
         try {
           result = await runModel(candidate, false, timeoutMs);
           sharedGeminiCooldowns.recordSuccess(candidate);
@@ -273,11 +298,31 @@ export async function testGeminiProvider(
 ): Promise<void> {
   const ai = new GoogleGenAI({
     apiKey,
-    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+    httpOptions: { headers: { 'User-Agent': 'POST-Newsroom/1.0' } },
   });
-  await ai.models.generateContent({
-    model,
-    contents: [{ role: 'user', parts: [{ text: 'Reply with OK' }] }],
-    config: { abortSignal },
-  });
+  const callOnce = (useMinimalThinking: boolean) =>
+    ai.models.generateContent({
+      model,
+      contents: [{ role: 'user', parts: [{ text: 'Reply with OK' }] }],
+      config: {
+        maxOutputTokens: 16,
+        ...(useMinimalThinking
+          ? { thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL } }
+          : {}),
+        abortSignal,
+      },
+    });
+
+  if (supportsGeminiThinkingLevel(model)) {
+    try {
+      await callOnce(true);
+      return;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (!/thinking|INVALID_ARGUMENT|\b400\b/i.test(msg)) {
+        throw err;
+      }
+    }
+  }
+  await callOnce(false);
 }

@@ -17,10 +17,33 @@ export interface ByokOverride {
   model?: string;
 }
 
+export type ByokHeaderErrorCode =
+  | 'INVALID_PROVIDER'
+  | 'LOCAL_LLM_BLOCKED'
+  | 'INVALID_BASE_URL'
+  | 'MISSING_KEY';
+
+export interface ByokInspectionResult {
+  byok: ByokOverride | null;
+  error?: {
+    code: ByokHeaderErrorCode;
+    status: number;
+    message: string;
+  };
+}
+
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
 
 export function isLocalLlmAllowed(): boolean {
   return process.env.ALLOW_LOCAL_LLM?.trim().toLowerCase() === 'true';
+}
+
+function isLoopbackHost(rawUrl: string): boolean {
+  try {
+    return LOCAL_HOSTS.has(new URL(rawUrl.trim()).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
 }
 
 export function isAllowedByokBaseUrl(rawUrl: string): boolean {
@@ -55,42 +78,107 @@ function readSingleHeader(
   return '';
 }
 
-function sanitizeHeaderSecret(raw: string): string {
-  const cleaned = raw.replace(/[\r\n\t\0]/g, '').trim();
+export function sanitizeHeaderSecret(raw: string): string {
+  let cleaned = raw.replace(/[\r\n\t\0]/g, '').trim();
+  for (let i = 0; i < 2; i += 1) {
+    if (
+      (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+      (cleaned.startsWith("'") && cleaned.endsWith("'"))
+    ) {
+      cleaned = cleaned.slice(1, -1).trim();
+    }
+    cleaned = cleaned.replace(/^Bearer\s+/i, '').trim();
+  }
   if (!cleaned || cleaned.length > 512) return '';
   return cleaned;
 }
 
-export function parseByokHeaders(
+export function inspectByokHeaders(
   headers: IncomingHttpHeaders,
-): ByokOverride | null {
+): ByokInspectionResult {
   const rawProvider = readSingleHeader(headers, 'x-byok-provider').toLowerCase();
-  if (!rawProvider || !VALID_PROVIDER_IDS.includes(rawProvider as AiProviderId)) {
-    return null;
-  }
-  const provider = rawProvider as AiProviderId;
   const rawBaseUrl = readSingleHeader(headers, 'x-byok-base-url').replace(/\/+$/, '');
-  const baseUrl =
-    rawBaseUrl && isAllowedByokBaseUrl(rawBaseUrl) ? rawBaseUrl : undefined;
+  const rawKeyHeader = readSingleHeader(headers, 'x-byok-key');
 
-  if (rawBaseUrl && !baseUrl) {
-    return null;
+  if (!rawProvider) {
+    if (rawBaseUrl || rawKeyHeader) {
+      return {
+        byok: null,
+        error: {
+          code: 'INVALID_PROVIDER',
+          status: 400,
+          message: 'يرجى اختيار مزود الذكاء الاصطناعي قبل إرسال المفتاح.',
+        },
+      };
+    }
+    return { byok: null };
   }
 
-  const isLocalEndpoint = (() => {
-    if (!baseUrl) return false;
-    try {
-      return LOCAL_HOSTS.has(new URL(baseUrl).hostname.toLowerCase());
-    } catch {
-      return false;
-    }
-  })();
+  if (!VALID_PROVIDER_IDS.includes(rawProvider as AiProviderId)) {
+    return {
+      byok: null,
+      error: {
+        code: 'INVALID_PROVIDER',
+        status: 400,
+        message: 'معرّف مزود الذكاء الاصطناعي غير صالح.',
+      },
+    };
+  }
 
-  const rawKey = sanitizeHeaderSecret(readSingleHeader(headers, 'x-byok-key'));
+  const provider = rawProvider as AiProviderId;
+  const isLocalCandidate = Boolean(rawBaseUrl && isLoopbackHost(rawBaseUrl));
+  if (rawBaseUrl && !isAllowedByokBaseUrl(rawBaseUrl)) {
+    if (isLocalCandidate && !isLocalLlmAllowed()) {
+      return {
+        byok: null,
+        error: {
+          code: 'LOCAL_LLM_BLOCKED',
+          status: 403,
+          message:
+            'الاتصال بخادم محلي (Ollama / LM Studio / vLLM) معطّل في هذا الخادم حالياً. فعّل ALLOW_LOCAL_LLM=true في النسخة المحلية/الذاتية أو استخدم مزوداً سحابياً.',
+        },
+      };
+    }
+    return {
+      byok: null,
+      error: {
+        code: 'INVALID_BASE_URL',
+        status: 400,
+        message:
+          'عنوان خادم المزود غير صالح أو محظور أمنياً (يجب أن يبدأ بـ https:// أو http:// لعنوان عام صحيح).',
+      },
+    };
+  }
+
+  const baseUrl = rawBaseUrl || undefined;
+  const isLocalEndpoint = Boolean(baseUrl && isLocalCandidate);
+  const cleanedKey = sanitizeHeaderSecret(rawKeyHeader);
+
+  if (rawKeyHeader && !cleanedKey) {
+    return {
+      byok: null,
+      error: {
+        code: 'MISSING_KEY',
+        status: 400,
+        message: 'صيغة مفتاح API غير صالحة أو فارغة بعد التنظيف.',
+      },
+    };
+  }
+
   // Local LLM servers (Ollama / LM Studio) frequently require no API key.
-  const apiKey = rawKey || (isLocalEndpoint && isLocalLlmAllowed() ? 'local-llm' : '');
+  const apiKey = cleanedKey || (isLocalEndpoint && isLocalLlmAllowed() ? 'local-llm' : '');
   if (!apiKey) {
-    return null;
+    if (baseUrl && !isLocalEndpoint) {
+      return {
+        byok: null,
+        error: {
+          code: 'MISSING_KEY',
+          status: 400,
+          message: 'يرجى إدخال مفتاح API للاتصال بهذا المزود.',
+        },
+      };
+    }
+    return { byok: null };
   }
 
   const model = sanitizeRequestedModelName(
@@ -98,11 +186,19 @@ export function parseByokHeaders(
   );
 
   return {
-    provider,
-    apiKey,
-    ...(baseUrl ? { baseUrl } : {}),
-    ...(model ? { model } : {}),
+    byok: {
+      provider,
+      apiKey,
+      ...(baseUrl ? { baseUrl } : {}),
+      ...(model ? { model } : {}),
+    },
   };
+}
+
+export function parseByokHeaders(
+  headers: IncomingHttpHeaders,
+): ByokOverride | null {
+  return inspectByokHeaders(headers).byok;
 }
 
 function sortIdsFreeFirst(ids: string[]): string[] {
@@ -115,17 +211,29 @@ function sortIdsFreeFirst(ids: string[]): string[] {
 }
 
 function extractOpenAiModelIds(payload: unknown): string[] {
-  if (!payload || typeof payload !== 'object') return [];
-  const data = (payload as { data?: unknown }).data;
-  if (!Array.isArray(data)) return [];
-  const ids: string[] = [];
-  for (const item of data) {
-    if (item && typeof item === 'object' && typeof (item as { id?: unknown }).id === 'string') {
-      const safe = sanitizeRequestedModelName((item as { id: string }).id);
-      if (safe) ids.push(safe);
+  let list: unknown[] = [];
+  if (Array.isArray(payload)) {
+    list = payload;
+  } else if (payload && typeof payload === 'object') {
+    const data = (payload as { data?: unknown; models?: unknown }).data;
+    if (Array.isArray(data)) {
+      list = data;
+    } else if (Array.isArray((payload as { models?: unknown }).models)) {
+      list = (payload as { models: unknown[] }).models;
     }
   }
-  return sortIdsFreeFirst(Array.from(new Set(ids))).slice(0, 100);
+  const ids: string[] = [];
+  for (const item of list) {
+    if (item && typeof item === 'object') {
+      const rec = item as { id?: unknown; name?: unknown };
+      const rawId = typeof rec.id === 'string' ? rec.id : typeof rec.name === 'string' ? rec.name : '';
+      if (rawId) {
+        const safe = sanitizeRequestedModelName(rawId);
+        if (safe) ids.push(safe);
+      }
+    }
+  }
+  return sortIdsFreeFirst(Array.from(new Set(ids))).slice(0, 400);
 }
 
 function extractGeminiModelIds(payload: unknown): string[] {
@@ -147,7 +255,79 @@ function extractGeminiModelIds(payload: unknown): string[] {
     const safe = sanitizeRequestedModelName(stripped);
     if (safe) ids.push(safe);
   }
-  return Array.from(new Set(ids)).slice(0, 100);
+  return Array.from(new Set(ids)).slice(0, 400);
+}
+
+export function resolveModelsEndpointUrl(
+  provider: AiProviderId,
+  baseUrl?: string,
+): { url: string; isLocal: boolean; errorMessage?: string } {
+  if (provider === 'gemini') {
+    return {
+      url: 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000',
+      isLocal: false,
+    };
+  }
+  if (provider === 'anthropic') {
+    const base = (baseUrl || 'https://api.anthropic.com').replace(/\/+$/, '');
+    if (!isAllowedByokBaseUrl(base)) {
+      return {
+        url: '',
+        isLocal: false,
+        errorMessage: 'عنوان خادم المزود غير مسموح به أمنياً.',
+      };
+    }
+    return {
+      url: `${base}/v1/models`,
+      isLocal: isLoopbackHost(base),
+    };
+  }
+
+  const defaultBase =
+    provider === 'openrouter'
+      ? 'https://openrouter.ai/api/v1'
+      : 'https://api.openai.com/v1';
+  const base = (baseUrl || defaultBase).replace(/\/+$/, '');
+  if (!isAllowedByokBaseUrl(base)) {
+    const localBlocked = isLoopbackHost(base) && !isLocalLlmAllowed();
+    return {
+      url: '',
+      isLocal: false,
+      errorMessage: localBlocked
+        ? 'الاتصال بخادم محلي (Ollama / LM Studio / vLLM) معطّل في هذا الخادم حالياً. فعّل ALLOW_LOCAL_LLM=true في النسخة المحلية/الذاتية.'
+        : 'عنوان الخادم غير مسموح به أمنياً.',
+    };
+  }
+
+  // GitHub Models inference endpoint returns plain-text "OK" on /models; use catalog API instead.
+  if (/^https:\/\/models\.github\.ai\/inference$/i.test(base)) {
+    return {
+      url: 'https://models.github.ai/catalog/models',
+      isLocal: false,
+    };
+  }
+
+  return {
+    url: `${base}/models`,
+    isLocal: isLoopbackHost(base),
+  };
+}
+
+export function parseModelsPayloadSafely(
+  provider: AiProviderId,
+  rawText: string,
+): { ok: boolean; models: string[]; nonJson?: boolean } {
+  let json: unknown;
+  try {
+    json = JSON.parse(rawText);
+  } catch {
+    return { ok: false, models: [], nonJson: true };
+  }
+  const models =
+    provider === 'gemini'
+      ? extractGeminiModelIds(json)
+      : extractOpenAiModelIds(json);
+  return { ok: true, models };
 }
 
 async function fetchModelsResponse(
@@ -177,53 +357,54 @@ export async function listModelsForProvider(params: {
   const effectiveSignal = params.signal ?? controller.signal;
 
   try {
-    let url = '';
+    const resolved = resolveModelsEndpointUrl(params.provider, params.baseUrl);
+    if (!resolved.url) {
+      return {
+        ok: false,
+        models: [],
+        message: resolved.errorMessage || 'عنوان خادم المزود غير صالح.',
+      };
+    }
+
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'User-Agent': 'POST-Newsroom/1.0',
     };
-    let isLocal = false;
 
     if (params.provider === 'gemini') {
-      url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100';
       headers['x-goog-api-key'] = params.apiKey;
     } else if (params.provider === 'anthropic') {
-      const base = (params.baseUrl || 'https://api.anthropic.com').replace(/\/+$/, '');
-      if (!isAllowedByokBaseUrl(base)) {
-        return { ok: false, models: [], message: 'عنوان خادم المزود غير مسموح به أمنياً.' };
-      }
-      isLocal = LOCAL_HOSTS.has(new URL(base).hostname.toLowerCase());
-      url = `${base}/v1/models`;
       headers['x-api-key'] = params.apiKey;
       headers['anthropic-version'] = '2023-06-01';
-    } else {
-      const defaultBase =
-        params.provider === 'openrouter'
-          ? 'https://openrouter.ai/api/v1'
-          : 'https://api.openai.com/v1';
-      const base = (params.baseUrl || defaultBase).replace(/\/+$/, '');
-      if (!isAllowedByokBaseUrl(base)) {
-        return {
-          ok: false,
-          models: [],
-          message:
-            'عنوان الخادم غير مسموح به (في النشر العام تُحظر العناوين المحلية/الخاصة؛ فعّل ALLOW_LOCAL_LLM=true للاستضافة الذاتية).',
-        };
-      }
-      isLocal = LOCAL_HOSTS.has(new URL(base).hostname.toLowerCase());
-      url = `${base}/models`;
-      if (params.apiKey && params.apiKey !== 'local-llm') {
-        headers.Authorization = `Bearer ${params.apiKey}`;
-      }
+    } else if (params.apiKey && params.apiKey !== 'local-llm') {
+      headers.Authorization = `Bearer ${params.apiKey}`;
     }
 
-    const resp = await fetchModelsResponse(url, headers, isLocal, effectiveSignal);
+    const resp = await fetchModelsResponse(
+      resolved.url,
+      headers,
+      resolved.isLocal,
+      effectiveSignal,
+    );
     if (!resp) {
       return { ok: false, models: [], message: 'تعذر الوصول إلى خادم المزود أو العنوان محظور أمنياً.' };
     }
     if (!resp.ok) {
-      if (resp.status === 401 || resp.status === 403) {
-        return { ok: false, models: [], message: 'المفتاح غير صالح أو لا يملك صلاحية عرض النماذج.' };
+      const errBody = await resp.text().catch(() => '');
+      if (
+        resp.status === 401 ||
+        resp.status === 403 ||
+        (resp.status === 400 &&
+          /API_KEY_INVALID|API key not valid|key not valid|invalid_api_key/i.test(errBody))
+      ) {
+        return {
+          ok: false,
+          models: [],
+          message:
+            params.provider === 'gemini'
+              ? 'مفتاح Google Gemini غير صالح أو غير مفعّل.'
+              : 'المفتاح غير صالح أو لا يملك صلاحية عرض النماذج.',
+        };
       }
       if (resp.status === 429) {
         return { ok: false, models: [], message: 'تم تجاوز حد الطلبات لدى المزود مؤقتاً.' };
@@ -231,13 +412,17 @@ export async function listModelsForProvider(params: {
       return { ok: false, models: [], message: `رفض المزود جلب النماذج (HTTP ${resp.status}).` };
     }
 
-    const json = (await resp.json()) as unknown;
-    const models =
-      params.provider === 'gemini'
-        ? extractGeminiModelIds(json)
-        : extractOpenAiModelIds(json);
+    const rawText = await resp.text();
+    const parsed = parseModelsPayloadSafely(params.provider, rawText);
+    if (parsed.nonJson) {
+      return {
+        ok: false,
+        models: [],
+        message: 'أعاد المزود استجابة غير JSON لقائمة النماذج. يمكنك إدخال اسم النموذج يدوياً والضغط على «حفظ».',
+      };
+    }
 
-    if (models.length === 0) {
+    if (parsed.models.length === 0) {
       return {
         ok: true,
         models: [],
@@ -246,14 +431,22 @@ export async function listModelsForProvider(params: {
     }
     return {
       ok: true,
-      models,
-      message: `تم جلب ${models.length} نموذج بنجاح من حسابك.`,
+      models: parsed.models,
+      message: `تم جلب ${parsed.models.length} نموذج بنجاح من حسابك.`,
     };
   } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    if (/ECONNREFUSED|connection refused/i.test(rawMsg)) {
+      return {
+        ok: false,
+        models: [],
+        message: 'تعذر الاتصال بالخادم المحلي. تأكد من تشغيل Ollama أو LM Studio أو vLLM ثم أعد المحاولة.',
+      };
+    }
     return {
       ok: false,
       models: [],
-      message: `تعذر جلب النماذج: ${sanitizeTextForLog(err instanceof Error ? err.message : String(err))}`,
+      message: `تعذر جلب النماذج: ${sanitizeTextForLog(rawMsg)}`,
     };
   } finally {
     clearTimeout(timeout);

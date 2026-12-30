@@ -90,7 +90,7 @@ test('sanitizeRequestedModelName validates safe model slugs and rejects malforme
   assert.equal(sanitizeRequestedModelName('../secret'), undefined);
   assert.equal(sanitizeRequestedModelName('gpt-4o; rm -rf /'), undefined);
   assert.equal(sanitizeRequestedModelName('model\nnewline'), undefined);
-  assert.equal(sanitizeRequestedModelName('x'.repeat(85)), undefined);
+  assert.equal(sanitizeRequestedModelName('x'.repeat(145)), undefined);
 });
 
 test('multi-provider AI gateway resolves configured providers safely without leaking keys', () => {

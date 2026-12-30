@@ -214,3 +214,121 @@ test('POST /api/editorial/extract-document receives raw body when registered bef
     await close();
   }
 });
+
+test('POST /api/editorial/chat and /rewrite-segment allow BYOK headers when zero server providers are configured', async () => {
+  let receivedByokKey = '';
+  const unconfiguredProviders = () => ({
+    defaultProvider: 'gemini' as const,
+    compatiblePresets: [],
+    hasCustomOpenAiBaseUrl: false,
+    providers: [
+      {
+        id: 'gemini' as const,
+        label: 'Gemini',
+        model: 'gemini-3.5-flash',
+        suggestedModels: ['gemini-3.5-flash'],
+        secretEnvName: 'GEMINI_API_KEY',
+        configured: false,
+        isDefault: true,
+      },
+    ],
+  });
+
+  const { baseUrl, close } = await startTestApp({
+    editorialRules: [],
+    chatRateLimiter: createSlidingWindowRateLimiter({ windowMs: 60_000, maxRequests: 60 }),
+    getProvidersInfoFn: unconfiguredProviders,
+    searchImagesFn: async () => [],
+    researchWebFn: async () => ({
+      dossierMarkdown: '',
+      sources: [],
+      itemsCount: 0,
+    }),
+    generateFn: async (params) => {
+      receivedByokKey = params.byok?.apiKey ?? '';
+      params.onChunk('رد عبر مفتاح المستخدم');
+      return {
+        provider: 'openrouter',
+        model: 'meta-llama/llama-3.3-70b-instruct:free',
+        emittedChars: 20,
+      };
+    },
+  });
+
+  try {
+    // 1. Without BYOK header -> 500 NO_PROVIDER_CONFIGURED
+    const noKeyRes = await fetch(`${baseUrl}/api/editorial/chat`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        messages: [{ role: 'user', text: 'اختبار بلا مفتاح' }],
+        enableWebSearch: false,
+        includeImages: false,
+      }),
+    });
+    assert.equal(noKeyRes.status, 500);
+
+    // 2. With valid BYOK header (even with Bearer prefix) -> 200 SSE
+    const byokRes = await fetch(`${baseUrl}/api/editorial/chat`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-byok-provider': 'openrouter',
+        'x-byok-key': 'Bearer sk-or-v1-byok-works-123',
+      },
+      body: JSON.stringify({
+        messages: [{ role: 'user', text: 'اختبار بمفتاح المستخدم' }],
+        enableWebSearch: false,
+        includeImages: false,
+      }),
+    });
+    assert.equal(byokRes.status, 200);
+    const raw = await byokRes.text();
+    assert.match(raw, /رد عبر مفتاح المستخدم/);
+    assert.equal(receivedByokKey, 'sk-or-v1-byok-works-123');
+
+    // 3. Rewrite segment with BYOK header -> 200 JSON
+    const rewriteRes = await fetch(`${baseUrl}/api/editorial/rewrite-segment`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-byok-provider': 'openrouter',
+        'x-byok-key': 'sk-or-v1-rewrite-123',
+      },
+      body: JSON.stringify({
+        targetSegment: 'هذه فقرة تجريبية طويلة بما يكفي لإعادة الصياغة.',
+        action: 'simplify',
+        enableWebSearch: false,
+      }),
+    });
+    assert.equal(rewriteRes.status, 200);
+    assert.equal(receivedByokKey, 'sk-or-v1-rewrite-123');
+
+    // 4. Local URL when ALLOW_LOCAL_LLM is false -> 403 explicit error
+    const prev = process.env.ALLOW_LOCAL_LLM;
+    try {
+      process.env.ALLOW_LOCAL_LLM = 'false';
+      const localRes = await fetch(`${baseUrl}/api/editorial/chat`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-byok-provider': 'openai',
+          'x-byok-base-url': 'http://localhost:11434/v1',
+        },
+        body: JSON.stringify({
+          messages: [{ role: 'user', text: 'اختبار محلي' }],
+          enableWebSearch: false,
+          includeImages: false,
+        }),
+      });
+      assert.equal(localRes.status, 403);
+      const localJson = (await localRes.json()) as { error?: string };
+      assert.match(localJson.error ?? '', /ALLOW_LOCAL_LLM/);
+    } finally {
+      if (prev === undefined) delete process.env.ALLOW_LOCAL_LLM;
+      else process.env.ALLOW_LOCAL_LLM = prev;
+    }
+  } finally {
+    await close();
+  }
+});

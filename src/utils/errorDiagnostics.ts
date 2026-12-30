@@ -113,13 +113,14 @@ export function diagnoseRuntimeError(
     };
   }
 
+  const hasArabicSentence = Boolean(msg && /[\u0600-\u06FF]/.test(msg));
   return {
     code: 'UNKNOWN',
-    messageAr:
-      msg && /[\u0600-\u06FF]/.test(msg)
-        ? msg
-        : 'تعذر إتمام الطلب في الوقت الحالي.',
-    hintAr: 'تحقق من إعدادات المفتاح والاتصال ثم أعد المحاولة.',
+    messageAr: hasArabicSentence ? msg : 'تعذر إتمام الطلب في الوقت الحالي.',
+    hintAr:
+      hasArabicSentence && /[.!؟]|المحاولة|إعدادات/.test(msg)
+        ? ''
+        : 'تحقق من إعدادات المفتاح والاتصال ثم أعد المحاولة.',
   };
 }
 

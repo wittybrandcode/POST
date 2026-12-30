@@ -532,11 +532,25 @@ export function isLocalByokBaseUrl(baseUrl: string): boolean {
   return /^https?:\/\/(?:localhost|127\.0\.0\.1|\[\:\:1\])/i.test(baseUrl.trim());
 }
 
+export function normalizeApiKeyInput(raw: string): string {
+  let cleaned = raw.replace(/[\r\n\t\0]/g, '').trim();
+  for (let i = 0; i < 2; i += 1) {
+    if (
+      (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+      (cleaned.startsWith("'") && cleaned.endsWith("'"))
+    ) {
+      cleaned = cleaned.slice(1, -1).trim();
+    }
+    cleaned = cleaned.replace(/^Bearer\s+/i, '').trim();
+  }
+  return cleaned;
+}
+
 export function buildByokHeadersFromConfig(
   config: ByokConfig,
 ): Record<string, string> {
   if (!config.enabled) return {};
-  const trimmedKey = config.apiKey.trim();
+  const trimmedKey = normalizeApiKeyInput(config.apiKey);
   const trimmedBase = config.baseUrl.trim();
   const isLocal = isLocalByokBaseUrl(trimmedBase);
   if (!trimmedKey && !isLocal) return {};
@@ -569,7 +583,7 @@ export function redactSecretsForExport<T extends Record<string, unknown>>(
 export function detectProviderFromApiKey(
   rawKey: string,
 ): ByokPresetOption | null {
-  const trimmed = rawKey.trim();
+  const trimmed = normalizeApiKeyInput(rawKey);
   if (trimmed.length < 6) return null;
 
   let presetId: string | null = null;

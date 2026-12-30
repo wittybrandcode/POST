@@ -4,13 +4,15 @@ import type { Express, Request, Response } from 'express';
 import { APP_RELEASE_LABEL, APP_VERSION } from '../../src/constants/version.ts';
 import type { EditorialRuleFile } from '../../src/types/editorial.ts';
 import {
+  connectAndVerifyProvider,
   getPublicProvidersInfo,
   testConfiguredProvider,
 } from '../aiProvider.ts';
+import { getProviderConfigs } from '../providers/config.ts';
 import {
+  inspectByokHeaders,
   isLocalLlmAllowed,
   listModelsForProvider,
-  parseByokHeaders,
 } from '../byok.ts';
 import {
   getImageSearchCacheSize,
@@ -103,9 +105,26 @@ export function registerSystemRoutes(
     verifyAccessKeyIfConfigured,
     deps.providerTestRateLimiter.middleware,
     async (req: Request, res: Response) => {
-      const byok = parseByokHeaders(req.headers);
+      const byokCheck = inspectByokHeaders(req.headers);
       const parsed = parseProviderTestBody(req.body);
-      const result = await testConfiguredProvider({ ...parsed, byok });
+      if (byokCheck.error) {
+        const providerFallback = (
+          parsed.provider === 'openai' ||
+          parsed.provider === 'anthropic' ||
+          parsed.provider === 'openrouter' ||
+          parsed.provider === 'gemini'
+            ? parsed.provider
+            : 'gemini'
+        );
+        res.status(byokCheck.error.status).json({
+          ok: false,
+          configured: false,
+          provider: providerFallback,
+          message: byokCheck.error.message,
+        });
+        return;
+      }
+      const result = await testConfiguredProvider({ ...parsed, byok: byokCheck.byok });
       res.json(result);
     },
   );
@@ -115,19 +134,89 @@ export function registerSystemRoutes(
     verifyAccessKeyIfConfigured,
     deps.providerTestRateLimiter.middleware,
     async (req: Request, res: Response) => {
-      const byok = parseByokHeaders(req.headers);
-      if (!byok) {
-        res.status(400).json({
+      const byokCheck = inspectByokHeaders(req.headers);
+      if (byokCheck.error) {
+        res.status(byokCheck.error.status).json({
           ok: false,
           models: [],
-          message: 'يرجى إدخال مفتاح API ومزود صالح أولاً لجلب النماذج من حسابك.',
+          message: byokCheck.error.message,
         });
         return;
       }
+      if (!byokCheck.byok) {
+        const requestedProvider =
+          typeof req.body?.provider === 'string'
+            ? req.body.provider.trim().toLowerCase()
+            : '';
+        const serverConfigs = getProviderConfigs();
+        const serverCfg =
+          (requestedProvider
+            ? serverConfigs.find((c) => c.id === requestedProvider && c.apiKey)
+            : null) ?? serverConfigs.find((c) => c.apiKey);
+
+        if (!serverCfg || !serverCfg.apiKey) {
+          res.status(400).json({
+            ok: false,
+            models: [],
+            message: 'يرجى إدخال مفتاح API ومزود صالح أولاً لجلب النماذج من حسابك.',
+          });
+          return;
+        }
+        const serverResult = await listModelsForProvider({
+          provider: serverCfg.id,
+          apiKey: serverCfg.apiKey,
+          baseUrl: serverCfg.baseUrl,
+        });
+        res.json(serverResult);
+        return;
+      }
       const result = await listModelsForProvider({
-        provider: byok.provider,
-        apiKey: byok.apiKey,
-        baseUrl: byok.baseUrl,
+        provider: byokCheck.byok.provider,
+        apiKey: byokCheck.byok.apiKey,
+        baseUrl: byokCheck.byok.baseUrl,
+      });
+      res.json(result);
+    },
+  );
+
+  app.post(
+    '/api/providers/connect',
+    verifyAccessKeyIfConfigured,
+    deps.providerTestRateLimiter.middleware,
+    async (req: Request, res: Response) => {
+      const byokCheck = inspectByokHeaders(req.headers);
+      const parsed = parseProviderTestBody(req.body);
+      if (byokCheck.error) {
+        const errorCode =
+          byokCheck.error.code === 'LOCAL_LLM_BLOCKED'
+            ? 'local_blocked'
+            : byokCheck.error.code === 'MISSING_KEY'
+              ? 'missing_key'
+              : 'bad_request';
+        res.status(byokCheck.error.status).json({
+          ok: false,
+          configured: false,
+          errorCode,
+          provider:
+            parsed.provider === 'openai' ||
+            parsed.provider === 'anthropic' ||
+            parsed.provider === 'openrouter' ||
+            parsed.provider === 'gemini'
+              ? parsed.provider
+              : 'gemini',
+          models: [],
+          editorialModelsCount: 0,
+          totalModelsCount: 0,
+          message: byokCheck.error.message,
+        });
+        return;
+      }
+
+      const result = await connectAndVerifyProvider({
+        provider: parsed.provider,
+        model: parsed.model,
+        compatiblePreset: parsed.compatiblePreset,
+        byok: byokCheck.byok,
       });
       res.json(result);
     },

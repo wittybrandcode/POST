@@ -12,6 +12,7 @@ import {
   BYOK_PRESETS,
   detectProviderFromApiKey,
   loadByokConfig,
+  normalizeApiKeyInput,
   saveByokConfig,
 } from '../utils/byokStorage';
 
@@ -50,16 +51,17 @@ export function OnboardingModal({
   if (!open) return null;
 
   const handleKeyChange = (val: string) => {
-    setApiKey(val);
+    const cleaned = normalizeApiKeyInput(val);
+    setApiKey(cleaned);
     setNotice(null);
-    setDetectedLabel(detectProviderFromApiKey(val)?.label ?? null);
+    setDetectedLabel(detectProviderFromApiKey(cleaned)?.label ?? null);
   };
 
   const handlePaste = async () => {
     try {
       const text = await navigator.clipboard.readText();
       if (text.trim()) {
-        handleKeyChange(text.trim());
+        handleKeyChange(text);
       }
     } catch {
       setNotice('اضغط Ctrl+V داخل الحقل للصق المفتاح.');
@@ -67,7 +69,7 @@ export function OnboardingModal({
   };
 
   const handleSaveStepOne = () => {
-    const trimmed = apiKey.trim();
+    const trimmed = normalizeApiKeyInput(apiKey);
     if (trimmed) {
       const current = loadByokConfig();
       const detected = detectProviderFromApiKey(trimmed) ?? BYOK_PRESETS[0];

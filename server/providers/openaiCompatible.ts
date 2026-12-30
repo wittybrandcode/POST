@@ -7,18 +7,34 @@ import type {
 } from './types.ts';
 import { consumeSseLines } from './utils.ts';
 
+export function isOpenAiReasoningModel(model: string): boolean {
+  return /^(?:openai\/)?(?:o[134](?:-|$)|gpt-5)/i.test(model.trim());
+}
+
+function buildOpenAiHeaders(
+  providerId: AiProviderId,
+  apiKey: string,
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Accept: 'application/json',
+    'User-Agent': 'POST-Newsroom/1.0',
+  };
+  if (apiKey && apiKey !== 'local-llm') {
+    headers.Authorization = `Bearer ${apiKey}`;
+  }
+  if (providerId === 'openrouter') {
+    headers['X-Title'] = 'POST Editorial Newsroom';
+  }
+  return headers;
+}
+
 export async function streamWithOpenAiCompatible(
   cfg: ProviderRuntimeConfig,
   params: StreamGenerationParams,
 ): Promise<StreamGenerationResult> {
   const endpoint = `${cfg.baseUrl}/chat/completions`;
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Authorization: `Bearer ${cfg.apiKey}`,
-  };
-  if (cfg.id === 'openrouter') {
-    headers['X-Title'] = 'Hodoth Editorial Newsroom';
-  }
+  const headers = buildOpenAiHeaders(cfg.id, cfg.apiKey);
 
   const openAiMessages = [
     ...(params.systemInstruction
@@ -34,6 +50,7 @@ export async function streamWithOpenAiCompatible(
     cfg.id === 'openai' &&
     Boolean(cfg.baseUrl?.includes('api.openai.com')) &&
     !cfg.baseUrl?.includes('localhost');
+  const isReasoning = isOpenAiReasoningModel(cfg.model);
 
   const response = await fetch(endpoint, {
     method: 'POST',
@@ -42,7 +59,7 @@ export async function streamWithOpenAiCompatible(
       model: cfg.model,
       messages: openAiMessages,
       stream: true,
-      temperature: 0.45,
+      ...(isReasoning ? {} : { temperature: 0.45 }),
       ...(isOfficialOpenAi
         ? {
             stream_options: { include_usage: true },
@@ -99,19 +116,14 @@ export async function testOpenAiCompatibleProvider(
   model: string,
   abortSignal: AbortSignal,
 ): Promise<void> {
+  const isReasoning = isOpenAiReasoningModel(model);
   const resp = await fetch(`${baseUrl}/chat/completions`, {
     method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${apiKey}`,
-      ...(providerId === 'openrouter'
-        ? { 'X-Title': 'Hodoth Editorial Newsroom' }
-        : {}),
-    },
+    headers: buildOpenAiHeaders(providerId, apiKey),
     body: JSON.stringify({
       model,
       messages: [{ role: 'user', content: 'OK' }],
-      max_tokens: 4,
+      ...(isReasoning ? { max_completion_tokens: 16 } : { max_tokens: 16 }),
     }),
     signal: abortSignal,
   });

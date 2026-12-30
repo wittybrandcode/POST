@@ -135,3 +135,150 @@ test('Gemini fallback preserves analytical thinking level and avoids deprecated 
   assert.equal(geminiCfg.suggestedModels.includes('gemini-3.5-flash'), true);
   assert.equal(geminiCfg.suggestedModels.includes('gemini-3.6-flash'), true);
 });
+
+test('streamWithOpenAiCompatible omits temperature for reasoning models and headers omit local-llm bearer', async () => {
+  const { isOpenAiReasoningModel } = await import('./openaiCompatible.ts');
+  assert.equal(isOpenAiReasoningModel('o4-mini'), true);
+  assert.equal(isOpenAiReasoningModel('openai/o3-mini'), true);
+  assert.equal(isOpenAiReasoningModel('gpt-5-mini'), true);
+  assert.equal(isOpenAiReasoningModel('gpt-4o-mini'), false);
+
+  const originalFetch = globalThis.fetch;
+  const captured: Array<{ body: Record<string, unknown>; headers: Record<string, string> }> = [];
+  globalThis.fetch = async (_url, init) => {
+    captured.push({
+      body: JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>,
+      headers: (init?.headers ?? {}) as Record<string, string>,
+    });
+    return sseResponse([
+      'data: {"choices":[{"delta":{"content":"تم"}}]}',
+      'data: [DONE]',
+    ]);
+  };
+  try {
+    await streamWithOpenAiCompatible(
+      {
+        id: 'openai',
+        label: 'OpenAI',
+        model: 'o4-mini',
+        suggestedModels: ['o4-mini'],
+        secretEnvName: 'OPENAI_API_KEY',
+        apiKey: 'local-llm',
+        baseUrl: 'http://localhost:11434/v1',
+      },
+      baseParams([]),
+    );
+    assert.equal('temperature' in captured[0].body, false);
+    assert.equal('Authorization' in captured[0].headers, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('supportsGeminiThinkingLevel gates thinkingConfig and utils accept long model IDs with BYOK-friendly errors', async () => {
+  const { supportsGeminiThinkingLevel } = await import('./gemini.ts');
+  const { formatProviderErrorMessage, sanitizeRequestedModelName } = await import('./utils.ts');
+
+  assert.equal(supportsGeminiThinkingLevel('gemini-3.5-flash'), true);
+  assert.equal(supportsGeminiThinkingLevel('gemini-3.6-flash'), true);
+  assert.equal(supportsGeminiThinkingLevel('gemini-2.5-flash'), false);
+  assert.equal(supportsGeminiThinkingLevel('gemini-2.0-flash'), false);
+  assert.equal(supportsGeminiThinkingLevel('gemini-1.5-pro'), false);
+
+  const longId = 'accounts/fireworks/models/some-very-long-open-source-editorial-instruct-model-v3-2026-01';
+  assert.equal(sanitizeRequestedModelName(longId), longId);
+
+  const authErr = formatProviderErrorMessage(new Error('HTTP 400 API key not valid'));
+  assert.equal(authErr.status, 403);
+  assert.equal(/Settings > Secrets/i.test(authErr.message), false);
+  assert.match(authErr.message, /إعدادات الذكاء والمفاتيح/);
+
+  const noProvErr = formatProviderErrorMessage(new Error('NO_PROVIDER_CONFIGURED'));
+  assert.equal(/Secrets/i.test(noProvErr.message), false);
+  assert.match(noProvErr.message, /إعدادات الذكاء والمفاتيح/);
+
+  const badArgErr = formatProviderErrorMessage(new Error('HTTP 400 INVALID_ARGUMENT: bad param'));
+  assert.equal(badArgErr.status, 400);
+});
+
+test('connectAndVerifyProvider blocks public-catalog spoofing, filters TTS models, and auto-heals once', async () => {
+  const { connectAndVerifyProvider } = await import('../aiProvider.ts');
+
+  // 1) Public catalog returns 200 OK models even with a fake key -> live probe rejects -> ok MUST be false
+  const spoofed = await connectAndVerifyProvider({
+    provider: 'openrouter',
+    byok: {
+      provider: 'openrouter',
+      apiKey: 'sk-or-v1-fake123456789',
+      baseUrl: 'https://openrouter.ai/api/v1',
+    },
+    listModelsFn: async () => ({
+      ok: true,
+      models: ['meta-llama/llama-3.3-70b-instruct:free', 'openai/whisper-large'],
+      message: 'ok',
+    }),
+    testProviderFn: async () => ({
+      ok: false,
+      configured: true,
+      provider: 'openrouter',
+      errorStatus: 401,
+      errorCode: 'invalid_key',
+      message: 'مفتاح API غير صالح.',
+    }),
+  });
+  assert.equal(spoofed.ok, false);
+  assert.equal(spoofed.errorCode, 'invalid_key');
+
+  // 2) Filters TTS noise, ignores stale TTS BYOK model, and auto-heals once on model_unavailable
+  const triedModels: string[] = [];
+  const healed = await connectAndVerifyProvider({
+    provider: 'gemini',
+    byok: {
+      provider: 'gemini',
+      apiKey: 'AIzaSyValidTestKey123456',
+      model: 'gemini-2.5-flash-preview-tts',
+    },
+    listModelsFn: async () => ({
+      ok: true,
+      models: [
+        'gemini-2.5-flash-preview-tts',
+        'text-embedding-004',
+        'gemini-2.5-flash',
+        'gemini-2.5-pro',
+      ],
+      message: 'ok',
+    }),
+    testProviderFn: async (params) => {
+      const m = params.byok?.model ?? params.model ?? '';
+      triedModels.push(m);
+      if (m === 'gemini-2.5-flash') {
+        return {
+          ok: false,
+          configured: true,
+          provider: 'gemini',
+          model: m,
+          errorStatus: 404,
+          errorCode: 'model_unavailable',
+          message: 'النموذج غير متاح.',
+        };
+      }
+      return {
+        ok: true,
+        configured: true,
+        provider: 'gemini',
+        model: m,
+        latencyMs: 120,
+        errorCode: 'ok',
+        message: `تم الاتصال بنجاح (${m})`,
+      };
+    },
+  });
+
+  assert.equal(healed.ok, true);
+  assert.equal(healed.errorCode, 'ok');
+  assert.equal(healed.selectedModel, 'gemini-2.5-pro');
+  assert.equal(healed.editorialModelsCount, 2);
+  assert.equal(healed.totalModelsCount, 4);
+  assert.deepEqual(triedModels, ['gemini-2.5-flash', 'gemini-2.5-pro']);
+});
+

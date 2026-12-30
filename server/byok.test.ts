@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isAllowedByokBaseUrl, parseByokHeaders } from './byok.ts';
+import {
+  inspectByokHeaders,
+  isAllowedByokBaseUrl,
+  parseByokHeaders,
+  parseModelsPayloadSafely,
+  resolveModelsEndpointUrl,
+  sanitizeHeaderSecret,
+} from './byok.ts';
 import { sanitizeTextForLog } from './security.ts';
 
 test('parseByokHeaders extracts valid BYOK override and rejects invalid provider or missing key', () => {
@@ -23,6 +30,69 @@ test('parseByokHeaders extracts valid BYOK override and rejects invalid provider
     baseUrl: 'https://openrouter.ai/api/v1',
     model: 'google/gemini-2.5-flash',
   });
+});
+
+test('inspectByokHeaders strips Bearer prefix and quotes and reports explicit errors for blocked local URLs', () => {
+  assert.equal(sanitizeHeaderSecret('  "Bearer sk-or-v1-abc123"  '), 'sk-or-v1-abc123');
+  assert.equal(sanitizeHeaderSecret(" 'AIzaTestKey123456' "), 'AIzaTestKey123456');
+
+  const cleaned = inspectByokHeaders({
+    'x-byok-provider': 'openrouter',
+    'x-byok-key': 'Bearer sk-or-v1-clean123456',
+  });
+  assert.equal(cleaned.error, undefined);
+  assert.equal(cleaned.byok?.apiKey, 'sk-or-v1-clean123456');
+
+  const prev = process.env.ALLOW_LOCAL_LLM;
+  try {
+    process.env.ALLOW_LOCAL_LLM = 'false';
+    const localBlocked = inspectByokHeaders({
+      'x-byok-provider': 'openai',
+      'x-byok-base-url': 'http://localhost:11434/v1',
+    });
+    assert.equal(localBlocked.byok, null);
+    assert.equal(localBlocked.error?.code, 'LOCAL_LLM_BLOCKED');
+    assert.equal(localBlocked.error?.status, 403);
+    assert.match(localBlocked.error?.message ?? '', /ALLOW_LOCAL_LLM/);
+
+    const missingRemoteKey = inspectByokHeaders({
+      'x-byok-provider': 'openai',
+      'x-byok-base-url': 'https://api.groq.com/openai/v1',
+    });
+    assert.equal(missingRemoteKey.error?.code, 'MISSING_KEY');
+    assert.equal(missingRemoteKey.error?.status, 400);
+
+    const badUrl = inspectByokHeaders({
+      'x-byok-provider': 'openai',
+      'x-byok-base-url': 'http://169.254.169.254/latest',
+      'x-byok-key': 'sk-test1234567890',
+    });
+    assert.equal(badUrl.error?.code, 'INVALID_BASE_URL');
+  } finally {
+    if (prev === undefined) delete process.env.ALLOW_LOCAL_LLM;
+    else process.env.ALLOW_LOCAL_LLM = prev;
+  }
+});
+
+test('resolveModelsEndpointUrl maps GitHub Models to catalog endpoint and parseModelsPayloadSafely handles arrays and non-JSON', () => {
+  const gh = resolveModelsEndpointUrl('openai', 'https://models.github.ai/inference');
+  assert.equal(gh.url, 'https://models.github.ai/catalog/models');
+  assert.equal(gh.isLocal, false);
+
+  const nonJson = parseModelsPayloadSafely('openai', 'OK\r\n');
+  assert.equal(nonJson.ok, false);
+  assert.equal(nonJson.nonJson, true);
+  assert.deepEqual(nonJson.models, []);
+
+  const arrayPayload = parseModelsPayloadSafely(
+    'openai',
+    JSON.stringify([{ id: 'openai/gpt-4o-mini' }, { id: 'meta/llama-3.3-70b-instruct:free' }]),
+  );
+  assert.equal(arrayPayload.ok, true);
+  assert.deepEqual(arrayPayload.models, [
+    'meta/llama-3.3-70b-instruct:free',
+    'openai/gpt-4o-mini',
+  ]);
 });
 
 test('isAllowedByokBaseUrl blocks private/metadata IPs and gates localhost on ALLOW_LOCAL_LLM', () => {
@@ -48,7 +118,7 @@ test('isAllowedByokBaseUrl blocks private/metadata IPs and gates localhost on AL
   }
 });
 
-test('sanitizeTextForLog redacts Gemini, OpenAI, Groq, and xAI key formats', () => {
+test('sanitizeTextForLog redacts Gemini, OpenAI, Groq, xAI, Hugging Face, and GitHub key formats', () => {
   assert.equal(
     sanitizeTextForLog('err AIzaSyD1234567890abcdefghijklmnop'),
     'err [REDACTED_GEMINI_KEY]',
@@ -59,6 +129,18 @@ test('sanitizeTextForLog redacts Gemini, OpenAI, Groq, and xAI key formats', () 
   );
   assert.equal(
     sanitizeTextForLog('key xai-1234567890abcdefghij'),
+    'key [REDACTED_API_KEY]',
+  );
+  assert.equal(
+    sanitizeTextForLog('key hf_1234567890abcdefghijklmnop'),
+    'key [REDACTED_API_KEY]',
+  );
+  assert.equal(
+    sanitizeTextForLog('key github_pat_11ABCDEF1234567890'),
+    'key [REDACTED_API_KEY]',
+  );
+  assert.equal(
+    sanitizeTextForLog('key ghp_1234567890abcdefghijklmnop'),
     'key [REDACTED_API_KEY]',
   );
 });
