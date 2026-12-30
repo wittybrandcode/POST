@@ -10,8 +10,8 @@
    - يثبّت Node.js 22 وBun وRust (`x86_64-pc-windows-msvc`).
    - يولّد جميع أيقونات Windows (`.ico` و`.png`) تلقائياً من `public/pwa-512x512.png`.
    - يبني `dist/` و`dist-server/server.js` ويجمّع الـ Sidecar `post-server-x86_64-pc-windows-msvc.exe`.
-   - يبني مثبّت **`POST_<version>_x64-setup.exe`** وينشئ الوسم الرسمي **`v<version>`** تلقائياً في **GitHub Releases** (دون إنشاء وسوم `-build.N` المزعجة)، ويحذف تلقائياً أي إصدارات قديمة بصيغة `v0.*` أو `*-build.*`.
-   - لحذف أي إصدارات قديمة أخرى يدوياً بنقرة واحدة، شغّل الـ workflow **`Cleanup Old Releases & Tags`** من تبويب **Actions** في GitHub (وضع `keep_only_current` يُبقي فقط **`v1.0.0`**).
+   - يبني مثبّت **`POST_<version>_x64-setup.exe`** وينشئ الوسم الرسمي **`v<version>`** تلقائياً في **GitHub Releases** (دون إنشاء وسوم `-build.N`).
+3. بعدها مباشرةً يعمل Job **`enforce-single-release`** تلقائياً في كل دفع إلى `main` بعد التحقق من نشر **`v<version>`** كإصدار رسمي مستقر، فيحذف **كل** الإصدارات والوسوم الأخرى تلقائياً ويجعل **`v<version>`** الإصدار الوحيد و`Latest` دون أي تدخل يدوي.
 
 
 لإصدار رقم جديد (يحدّث الملفات الخمسة المرجعية تلقائياً ويُفعّل التحديث للتطبيقات المثبّتة مسبقاً):
