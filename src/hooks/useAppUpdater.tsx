@@ -4,16 +4,21 @@ import {
   createRuntimeTauriUpdaterBridge,
   type AppUpdaterController,
   type AppUpdaterState,
+  type UpdateChannel,
   type UpdateStatus,
 } from '../utils/appUpdater';
 import { isDesktopRuntime } from '../utils/apiBase';
 
-const STARTUP_CHECK_DELAY_MS = 5000;
+const STARTUP_CHECK_DELAY_MS = 3000;
 
 interface AppUpdaterContextValue {
   state: AppUpdaterState;
   checkForUpdates: (options?: { silent?: boolean }) => Promise<UpdateStatus>;
-  installUpdate: () => Promise<{ ok: boolean; errorAr?: string }>;
+  installUpdate: () => Promise<{ ok: boolean; errorAr?: string; cancelled?: boolean }>;
+  cancelDownload: () => Promise<void>;
+  skipCurrentUpdate: () => void;
+  setAutoCheckOnStartup: (enabled: boolean) => void;
+  setChannel: (channel: UpdateChannel) => void;
   openPrompt: () => void;
   closePrompt: () => void;
   dismissBanner: () => void;
@@ -52,18 +57,22 @@ export function AppUpdaterProvider({
   }, [controller]);
 
   React.useEffect(() => {
-    if (!state.isSupported) return;
+    if (!state.isSupported || !state.autoCheckOnStartup) return;
     const timer = window.setTimeout(() => {
       void controller.checkForUpdates({ silent: true });
     }, STARTUP_CHECK_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, [controller, state.isSupported]);
+  }, [controller, state.isSupported, state.autoCheckOnStartup]);
 
   const value = React.useMemo<AppUpdaterContextValue>(
     () => ({
       state,
       checkForUpdates: (opts) => controller.checkForUpdates(opts),
       installUpdate: () => controller.installUpdate(),
+      cancelDownload: () => controller.cancelDownload(),
+      skipCurrentUpdate: () => controller.skipCurrentUpdate(),
+      setAutoCheckOnStartup: (enabled) => controller.setAutoCheckOnStartup(enabled),
+      setChannel: (channel) => controller.setChannel(channel),
       openPrompt: () => controller.openPrompt(),
       closePrompt: () => controller.closePrompt(),
       dismissBanner: () => controller.dismissBanner(),

@@ -1,13 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Least-privilege capability profile for POST desktop newsroom (local sidecar, native dialogs, updater)",
+  "description": "Least-privilege capability profile for POST desktop newsroom (local sidecar, native dialogs, safe window close, direct self-update)",
   "windows": ["main"],
   "permissions": [
     "core:default",
+    "core:window:allow-close",
+    "core:window:allow-destroy",
     "dialog:default",
-    "process:allow-restart",
-    "updater:default",
+    "process:default",
     {
       "identifier": "shell:allow-execute",
       "allow": [

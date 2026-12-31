@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Validates that Tauri desktop release config, GitHub workflow, bundled resources,
- * and versions are coherent without needing a Windows runner locally.
+ * Validates that Tauri desktop release config, GitHub workflow, capabilities,
+ * bundled resources, and versions are coherent without needing a Windows runner locally.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,6 +11,7 @@ const errors = [];
 
 const requiredFiles = [
   '.github/workflows/release-desktop.yml',
+  '.github/workflows/ci.yml',
   'src-tauri/Cargo.toml',
   'src-tauri/build.rs',
   'src-tauri/tauri.conf.json',
@@ -18,12 +19,15 @@ const requiredFiles = [
   'src-tauri/src/main.rs',
   'src-tauri/src/lib.rs',
   'scripts/lib/versioning.mjs',
+  'scripts/run-unit-tests.mjs',
   'scripts/stage-desktop-sidecar.mjs',
   'scripts/check-version-sync.mjs',
   'scripts/bump-version.mjs',
   'CHANGELOG.md',
   'VERSIONING.md',
   'src/utils/appUpdater.ts',
+  'src/utils/desktopUpdateNotes.ts',
+  'src/utils/pendingSaveGuard.ts',
   'src/hooks/useAppUpdater.tsx',
   'src/components/UpdateCheckerCard.tsx',
   'src/components/UpdatePromptDialog.tsx',
@@ -35,9 +39,23 @@ for (const rel of requiredFiles) {
   }
 }
 
+const capPath = path.join(root, 'src-tauri', 'capabilities', 'default.json');
+if (fs.existsSync(capPath)) {
+  const cap = JSON.parse(fs.readFileSync(capPath, 'utf8'));
+  const perms = Array.isArray(cap?.permissions) ? cap.permissions : [];
+  for (const requiredPerm of ['core:window:allow-close', 'core:window:allow-destroy']) {
+    if (!perms.includes(requiredPerm)) {
+      errors.push(`capabilities/default.json must include "${requiredPerm}" for safe Windows close handling`);
+    }
+  }
+}
+
 const tauriConfPath = path.join(root, 'src-tauri', 'tauri.conf.json');
 if (fs.existsSync(tauriConfPath)) {
   const conf = JSON.parse(fs.readFileSync(tauriConfPath, 'utf8'));
+  if (conf?.app?.withGlobalTauri !== true) {
+    errors.push('tauri.conf.json app.withGlobalTauri must be true for desktop bridge compatibility');
+  }
   const rawResources = conf?.bundle?.resources;
   const resources = Array.isArray(rawResources)
     ? rawResources
@@ -48,7 +66,7 @@ if (fs.existsSync(tauriConfPath)) {
     errors.push('tauri.conf.json bundle.resources must list dist, ALGERIA_EDITORIAL_LINE, editorial-lexicon, and policy-pack');
   }
   for (const res of resources) {
-    if (res === '../dist') continue; // generated during build
+    if (res === '../dist') continue;
     const resolved = path.resolve(root, 'src-tauri', res);
     if (!fs.existsSync(resolved)) {
       errors.push(`Bundled resource missing: ${res} (resolved: ${resolved})`);
@@ -67,10 +85,11 @@ if (fs.existsSync(wfPath)) {
     'windows-latest',
     'oven-sh/setup-bun@v2',
     'branches:',
+    'cargo test --manifest-path src-tauri/Cargo.toml',
     'tauri-apps/tauri-action@v0',
-    'TAURI_SIGNING_PRIVATE_KEY',
     'scripts/check-version-sync.mjs',
     'icon public/pwa-512x512.png',
+    'enforce-single-release',
   ]) {
     if (!wf.includes(needle)) {
       errors.push(`release-desktop.yml missing expected step/ref: ${needle}`);
@@ -84,4 +103,4 @@ if (errors.length > 0) {
   process.exit(1);
 }
 
-console.log('[check-release-ready] OK — Tauri release workflow, configs, scripts & resources verified.');
+console.log('[check-release-ready] OK — Tauri release workflow, capabilities, configs, scripts & resources verified.');

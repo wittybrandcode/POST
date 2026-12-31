@@ -94,8 +94,8 @@ jobs:
       - name: Run production check (constitution, types, rules, client & server build)
         run: npm run check:prod
 
-      - name: Run unit tests
-        run: npm test
+      - name: Run all unit tests recursively
+        run: npm run test:unit
 
   release-windows:
     name: Build & Publish Windows Installer (.exe)
@@ -176,52 +176,28 @@ jobs:
             echo "commit_subject=${COMMIT_SUBJECT}"
           } >> "$GITHUB_OUTPUT"
 
-      - name: Configure updater signing flag when signing secret is present
-        id: signing
-        shell: bash
-        env:
-          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
-        run: |
-          if [ "${HAS_SIGNING_KEY}" = "true" ]; then
-            echo "enabled=true" >> "$GITHUB_OUTPUT"
-            node -e "
-              const fs = require('node:fs');
-              const p = 'src-tauri/tauri.conf.json';
-              const c = JSON.parse(fs.readFileSync(p, 'utf8'));
-              c.bundle.createUpdaterArtifacts = true;
-              const repo = process.env.GITHUB_REPOSITORY;
-              if (repo && c.plugins && c.plugins.updater) {
-                c.plugins.updater.endpoints = ['https://github.com/' + repo + '/releases/latest/download/latest.json'];
-              }
-              fs.writeFileSync(p, JSON.stringify(c, null, 2) + '\n');
-            "
-            echo "Updater signing artifacts ENABLED."
-          else
-            echo "enabled=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::TAURI_SIGNING_PRIVATE_KEY secret is not configured yet. Building installer without updater signature (.sig / latest.json). See RELEASE.md to enable auto-updates."
-          fi
+      - name: Run Rust updater & security unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
 
-      - name: Build, sign & publish via tauri-action
+      - name: Build & publish Windows NSIS installer via tauri-action
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
           TAURI_ENV_TARGET_TRIPLE: x86_64-pc-windows-msvc
           VITE_APP_BUILD_NUMBER: ${{ github.run_number }}
         with:
           tagName: ${{ steps.meta.outputs.release_tag }}
           releaseName: ${{ steps.meta.outputs.release_name }}
+          includeUpdaterJson: false
           releaseBody: |
-            إصدار سطح المكتب الرسمي من غرفة التحرير الصحفي **POST** لنظام Windows.
-            - الإصدار: `${{ steps.meta.outputs.release_tag }}`
-            - آخر تعديل: `${{ steps.meta.outputs.commit_subject }}` (`${{ steps.meta.outputs.short_sha }}`)
-            - تثبيت مباشر عبر ملف `*_x64-setup.exe`
-            - يعمل محلياً أولاً مع الدستور التحريري المضمّن ومحفوظات `.post.json`
-            - عند تفعيل التحديث الآلي يتم التحقق من التوقيع الرقمي عبر `latest.json`
+            - تحديثات داخل التطبيق مباشرة من GitHub Releases مع تحقق SHA-256 وفحص سلامة PE وحفظ تلقائي للعمل قبل التثبيت.
+            - إغلاق آمن لنافذة سطح المكتب مع حفظ فوري للجلسات المعلّقة دون تعليق.
+            - بطاقة المستودع الرسمي والإصدار المعتمد مع نسخ بيانات النسخة بنقرة واحدة.
+            - Direct in-app GitHub Releases updates with SHA-256 & PE verification, cancel/retry, and automatic backup before restart.
+            - Safe native window closing with bounded autosave flush and version parity checks across web and desktop.
           releaseDraft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
           prerelease: ${{ (github.event_name == 'workflow_dispatch' && inputs.prerelease) || contains(steps.meta.outputs.release_tag, '-') }}
-          args: --target x86_64-pc-windows-msvc
+          args: --bundles nsis --target x86_64-pc-windows-msvc
 
   enforce-single-release:
     name: Keep Only Current Stable Release

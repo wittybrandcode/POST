@@ -9,11 +9,17 @@ interface TauriInternalsWindow extends Window {
   __TAURI_INTERNALS__?: {
     invoke?: TauriInvokeFn;
   };
+  __TAURI__?: {
+    core?: {
+      invoke?: TauriInvokeFn;
+    };
+  };
 }
 
 export function getTauriInvoke(): TauriInvokeFn | null {
   if (typeof window === 'undefined') return null;
-  const invoke = (window as TauriInternalsWindow).__TAURI_INTERNALS__?.invoke;
+  const win = window as TauriInternalsWindow;
+  const invoke = win.__TAURI_INTERNALS__?.invoke ?? win.__TAURI__?.core?.invoke;
   return typeof invoke === 'function' ? invoke : null;
 }
 

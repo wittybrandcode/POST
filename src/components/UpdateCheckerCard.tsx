@@ -119,7 +119,7 @@ export function UpdateCheckerCard({
         </div>
 
         <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#047857] dark:text-[#34D399] shrink-0">
-          {state.canAutoInstall ? 'توقيع رقمي' : 'GitHub Releases'}
+          {state.canAutoInstall ? 'تحديث مباشر' : 'GitHub Releases'}
         </span>
       </div>
 

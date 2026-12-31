@@ -269,19 +269,21 @@ test('installUpdate surfaces signature rejection errors without crashing', async
   assert.equal(controller.getState().status, 'error');
 });
 
-test('createRuntimeTauriUpdaterBridge invokes hardened post_check_update and post_install_update commands', async () => {
+test('createRuntimeTauriUpdaterBridge invokes direct GitHub updater commands including cancel & staged relaunch', async () => {
   const calls: string[] = [];
   const bridge = createRuntimeTauriUpdaterBridge(async <T>(cmd: string): Promise<T> => {
     calls.push(cmd);
     if (cmd === 'post_check_update') {
       return {
         status: 'available',
-        currentVersion: '1.0.0',
+        currentVersion: '1.0.1',
+        canAutoInstall: true,
         update: {
-          version: '1.0.1',
-          currentVersion: '1.0.0',
-          date: '2026-12-28',
+          version: '1.0.2',
+          currentVersion: '1.0.1',
+          date: '2026-12-31',
           body: '<b>Fix</b>',
+          channel: 'stable',
         },
       } as T;
     }
@@ -289,9 +291,155 @@ test('createRuntimeTauriUpdaterBridge invokes hardened post_check_update and pos
   });
 
   assert.ok(bridge);
-  const check = await bridge.checkForUpdate();
+  const check = await bridge.checkForUpdate('stable');
   assert.equal(check.status, 'available');
+  assert.equal(check.canAutoInstall, true);
   assert.equal(check.update?.body, 'Fix');
-  await bridge.downloadAndInstall();
-  assert.deepEqual(calls, ['post_check_update', 'post_install_update']);
+  await bridge.downloadAndInstall(undefined, 'stable');
+  await bridge.cancelDownload?.();
+  await bridge.applyStagedAndRelaunch?.();
+  assert.deepEqual(calls, [
+    'post_check_update',
+    'post_install_update',
+    'post_cancel_update_download',
+    'post_apply_staged_update_and_relaunch',
+  ]);
+});
+
+test('skipCurrentUpdate suppresses silent banner for skipped version and clears when newer version arrives', async () => {
+  const store = new Map<string, string>();
+  const prefsStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
+    },
+  };
+  let remoteVer = '1.1.0';
+  const bridge: TauriUpdaterBridge = {
+    async checkForUpdate() {
+      return {
+        status: 'available',
+        currentVersion: '1.0.1',
+        canAutoInstall: true,
+        update: {
+          version: remoteVer,
+          currentVersion: '1.0.1',
+          date: '2026-12-31',
+          body: 'ميزة جديدة',
+        },
+      };
+    },
+    async downloadAndInstall() {},
+  };
+
+  const ctrl = createAppUpdaterController({
+    bridge,
+    currentVersion: '1.0.1',
+    prefsStorage,
+  });
+
+  await ctrl.checkForUpdates({ silent: true });
+  assert.equal(ctrl.getState().availableUpdate?.version, '1.1.0');
+  ctrl.skipCurrentUpdate();
+  assert.equal(ctrl.getState().skippedVersion, '1.1.0');
+  assert.equal(ctrl.getState().bannerDismissedVersion, '1.1.0');
+
+  // Same version stays suppressed on silent check
+  await ctrl.checkForUpdates({ silent: true });
+  assert.equal(ctrl.getState().bannerDismissedVersion, '1.1.0');
+
+  // Newer version auto-clears skippedVersion and surfaces banner
+  remoteVer = '1.2.0';
+  await ctrl.checkForUpdates({ silent: true });
+  assert.equal(ctrl.getState().skippedVersion, null);
+  assert.equal(ctrl.getState().availableUpdate?.version, '1.2.0');
+});
+
+test('installUpdate aborts with precheck error before downloading if onBeforeRestart fails', async () => {
+  let downloadCalled = false;
+  const bridge: TauriUpdaterBridge = {
+    async checkForUpdate() {
+      return {
+        status: 'available',
+        currentVersion: '1.0.1',
+        canAutoInstall: true,
+        update: {
+          version: '1.1.0',
+          currentVersion: '1.0.1',
+          date: null,
+          body: null,
+        },
+      };
+    },
+    async downloadAndInstall() {
+      downloadCalled = true;
+    },
+  };
+
+  const ctrl = createAppUpdaterController({
+    bridge,
+    currentVersion: '1.0.1',
+    onBeforeRestart: async () => {
+      throw new Error('disk locked');
+    },
+  });
+  await ctrl.checkForUpdates();
+  const res = await ctrl.installUpdate();
+  assert.equal(res.ok, false);
+  assert.equal(downloadCalled, false);
+  assert.equal(ctrl.getState().errorKind, 'precheck');
+  assert.equal(ctrl.getState().status, 'error');
+});
+
+test('cancelDownload restores available state, discards late progress, and blocks double-click', async () => {
+  let cancelCalled = false;
+  let emitProgress: ((evt: UpdateProgressEvent) => void) | undefined;
+  let resolveDownload: (() => void) | undefined;
+
+  const bridge: TauriUpdaterBridge = {
+    async checkForUpdate() {
+      return {
+        status: 'available',
+        currentVersion: '1.0.1',
+        canAutoInstall: true,
+        update: {
+          version: '1.1.0',
+          currentVersion: '1.0.1',
+          date: null,
+          body: null,
+        },
+      };
+    },
+    async downloadAndInstall(onProgress) {
+      emitProgress = onProgress;
+      await new Promise<void>((resolve) => {
+        resolveDownload = resolve;
+      });
+    },
+    async cancelDownload() {
+      cancelCalled = true;
+    },
+  };
+
+  const ctrl = createAppUpdaterController({ bridge, currentVersion: '1.0.1' });
+  await ctrl.checkForUpdates();
+
+  const firstRun = ctrl.installUpdate();
+  await Promise.resolve();
+  // Double-click guard rejects second concurrent install
+  const secondRun = await ctrl.installUpdate();
+  assert.equal(secondRun.ok, false);
+
+  await ctrl.cancelDownload();
+  assert.equal(cancelCalled, true);
+  assert.equal(ctrl.getState().status, 'available');
+
+  // Late progress callback from cancelled run must be ignored
+  emitProgress?.({ phase: 'downloading', downloadedBytes: 900, totalBytes: 1000 });
+  assert.equal(ctrl.getState().status, 'available');
+  assert.equal(ctrl.getState().progressPercent, null);
+
+  resolveDownload?.();
+  const firstRes = await firstRun;
+  assert.equal(firstRes.cancelled, true);
 });

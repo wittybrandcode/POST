@@ -10,6 +10,7 @@
     "beforeBuildCommand": "npm run build && npm run build:server && node scripts/stage-desktop-sidecar.mjs"
   },
   "app": {
+    "withGlobalTauri": true,
     "windows": [
       {
         "title": "POST — غرفة التحرير الصحفي",
@@ -57,16 +58,9 @@
       },
       "nsis": {
         "installMode": "currentUser",
-        "displayLanguageSelector": false
+        "languages": ["Arabic", "English"],
+        "displayLanguageSelector": true
       }
-    }
-  },
-  "plugins": {
-    "updater": {
-      "pubkey": "",
-      "endpoints": [
-        "https://github.com/wittybrandcode/POST/releases/latest/download/latest.json"
-      ]
     }
   }
 }

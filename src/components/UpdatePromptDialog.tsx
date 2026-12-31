@@ -12,8 +12,18 @@ import {
 import { APP_RELEASES_URL, APP_REPO_SLUG, APP_REPO_URL } from '../constants/version';
 import { useAppUpdater } from '../hooks/useAppUpdater';
 import { isDesktopRuntime } from '../utils/apiBase';
-import { formatBytesCompact, isSafeReleaseUrl } from '../utils/appUpdater';
+import {
+  formatBytesCompact,
+  isSafeReleaseUrl,
+  type UpdateErrorKind,
+} from '../utils/appUpdater';
+import {
+  formatReleaseDate,
+  formatReleaseSize,
+  parseDesktopUpdateNotes,
+} from '../utils/desktopUpdateNotes';
 import { openExternalSafeUrl } from '../utils/desktopGoogleAuth';
+import { PostLogo } from './PostLogo';
 
 function formatVersionLabel(version: string, buildNumber: number): string {
   const clean = version.trim().replace(/^v/i, '');
@@ -21,6 +31,19 @@ function formatVersionLabel(version: string, buildNumber: number): string {
     return `v${clean} (#${buildNumber})`;
   }
   return `v${clean}`;
+}
+
+function getErrorRecoveryHint(kind: UpdateErrorKind | null): string | null {
+  if (kind === 'network') {
+    return 'تحقق من اتصال الشبكة أو جدار الحماية ثم اضغط «إعادة المحاولة».';
+  }
+  if (kind === 'integrity') {
+    return 'للحماية، تم حذف الملف تلقائياً. يمكنك إعادة المحاولة أو التنزيل من صفحة GitHub الرسمية.';
+  }
+  if (kind === 'precheck') {
+    return 'أغلق أي برنامج يقفل ملف الأرشيف المحلي ثم اضغط «إعادة المحاولة».';
+  }
+  return null;
 }
 
 function SafeExternalLinkButton({
@@ -56,7 +79,7 @@ function SafeExternalLinkButton({
 
 /**
  * Quiet, unobtrusive bar alerting users when a newer POST release
- * is available (signed Tauri update or public GitHub Release).
+ * is available via GitHub Releases.
  */
 export function UpdateNotificationBar() {
   const { state, openPrompt, dismissBanner } = useAppUpdater();
@@ -85,7 +108,7 @@ export function UpdateNotificationBar() {
           <span dir="ltr" className="font-mono">
             v{state.availableUpdate.version}
           </span>
-          ) — متاح الآن عبر GitHub Releases.
+          ){state.canAutoInstall ? ' — جاهز للتحديث المباشر.' : ' — متاح الآن عبر GitHub Releases.'}
         </span>
       </div>
 
@@ -113,12 +136,20 @@ export function UpdateNotificationBar() {
 }
 
 /**
- * Dual-mode update & version modal (`role="alertdialog"`).
- * Handles signed Tauri auto-install, GitHub Releases manual download,
- * checking, up-to-date, and error states from the sidebar footer and alert bar.
+ * Clean, high-signal update & version modal (`role="alertdialog"`).
+ * Supports direct GitHub Releases self-update with live progress, cancel,
+ * skip-version, startup check toggle, and graceful web fallback.
  */
 export function UpdatePromptDialog() {
-  const { state, checkForUpdates, installUpdate, closePrompt } = useAppUpdater();
+  const {
+    state,
+    checkForUpdates,
+    installUpdate,
+    cancelDownload,
+    skipCurrentUpdate,
+    setAutoCheckOnStartup,
+    closePrompt,
+  } = useAppUpdater();
 
   React.useEffect(() => {
     if (!state.promptOpen) return;
@@ -135,16 +166,23 @@ export function UpdatePromptDialog() {
 
   const update = state.availableUpdate;
   const displayRelease = update ?? state.latestRelease;
-  const isInstallingPhase =
-    state.status === 'downloading' ||
-    state.status === 'installing' ||
-    state.status === 'restarting';
+  const isDownloading = state.status === 'downloading';
+  const isInstallingFinal =
+    state.status === 'installing' || state.status === 'restarting';
+  const isBusyInstall = isDownloading || isInstallingFinal;
   const isChecking = state.status === 'checking';
+  const isError = state.status === 'error';
+
   const downloadedLabel = formatBytesCompact(state.downloadedBytes);
   const totalLabel = formatBytesCompact(state.totalBytes);
-  const assetSizeLabel = formatBytesCompact(displayRelease?.assetSizeBytes ?? null);
+  const releaseDateLabel = formatReleaseDate(displayRelease?.date, 'ar');
+  const releaseSizeLabel = formatReleaseSize(displayRelease?.assetSizeBytes ?? null);
+  const parsedNotes = parseDesktopUpdateNotes(displayRelease?.body, 'ar');
+  const recoveryHint = getErrorRecoveryHint(state.errorKind);
   const percent = state.progressPercent ?? 0;
   const currentLabel = formatVersionLabel(state.currentVersion, state.buildNumber);
+  const metaParts = [releaseDateLabel, releaseSizeLabel].filter(Boolean).join(' · ');
+
   const downloadUrl =
     update?.downloadUrl && isSafeReleaseUrl(update.downloadUrl)
       ? update.downloadUrl
@@ -152,9 +190,7 @@ export function UpdatePromptDialog() {
         ? update.releaseUrl
         : APP_RELEASES_URL;
 
-  const dialogTitle = update
-    ? 'تحديث POST متاح الآن'
-    : 'إصدار POST والتحديثات';
+  const dialogTitle = update ? 'تحديث جديد متاح' : 'إصدار POST والتحديثات';
 
   return (
     <div
@@ -168,21 +204,24 @@ export function UpdatePromptDialog() {
         aria-labelledby="update-prompt-title"
         data-testid="update-prompt-dialog"
         onClick={(e) => e.stopPropagation()}
-        className="post-modal-in w-full max-w-[470px] max-h-[90vh] flex flex-col bg-white dark:bg-[#202024] border border-[#E4E4E2] dark:border-[#2C2C33] shadow-2xl overflow-hidden"
+        className="post-modal-in w-full max-w-[460px] max-h-[90vh] flex flex-col bg-white dark:bg-[#202024] border border-[#E4E4E2] dark:border-[#2C2C33] shadow-2xl overflow-hidden"
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-[#E4E4E2] dark:border-[#2C2C33] flex items-center justify-between gap-2 bg-[#F6F6F5] dark:bg-[#18181B] shrink-0">
-          <div className="flex items-center gap-2 min-w-0">
-            <ArrowDownToLine className="w-4 h-4 text-[#F40009] shrink-0" />
+        <div className="px-4 py-3 border-b border-[#E4E4E2] dark:border-[#2C2C33] flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <PostLogo
+              size="inline"
+              className="!w-8 !h-8 !gap-0 [&_svg]:!w-4 [&_svg]:!h-4 [&_span]:hidden shrink-0"
+            />
             <h2
               id="update-prompt-title"
-              className="text-[13.5px] font-extrabold text-[#18181B] dark:text-white truncate"
+              className="text-[14px] font-extrabold text-[#18181B] dark:text-white truncate"
             >
               {dialogTitle}
             </h2>
           </div>
 
-          {!isInstallingPhase && (
+          {!isInstallingFinal && (
             <button
               type="button"
               onClick={closePrompt}
@@ -195,38 +234,40 @@ export function UpdatePromptDialog() {
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
-          {/* Version summary bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33]">
-            <div className="text-[11.5px] font-bold text-[#18181B] dark:text-white tabular-nums">
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
+          {/* Single compact version transition row */}
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <div className="text-[13px] font-extrabold text-[#18181B] dark:text-white tabular-nums">
               {update ? (
                 <>
-                  <span dir="ltr" className="font-mono text-[#52525B] dark:text-[#A1A1AA]">
+                  <span dir="ltr" className="font-mono text-[#71717A] dark:text-[#A1A1AA]">
                     {currentLabel}
                   </span>
-                  <span className="mx-2 text-[#F40009]">←</span>
+                  <span className="mx-2 text-[#F40009]" aria-hidden="true">
+                    ←
+                  </span>
                   <span dir="ltr" className="font-mono">
                     v{update.version}
                   </span>
                 </>
               ) : (
-                <span>
-                  الإصدار المثبّت:{' '}
+                <span className="text-[12px]">
+                  الإصدار الحالي:{' '}
                   <span dir="ltr" className="font-mono">
                     {currentLabel}
                   </span>
                 </span>
               )}
             </div>
-            {update && state.canAutoInstall ? (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#047857] dark:text-[#34D399]">
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
-                <span>محمي بالتوقيع الرقمي</span>
+
+            {metaParts ? (
+              <span className="text-[11px] font-medium text-[#71717A] dark:text-[#A1A1AA] tabular-nums">
+                {metaParts}
               </span>
             ) : (
               <SafeExternalLinkButton
                 href={APP_REPO_URL}
-                className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#F40009] dark:hover:text-[#F40009] transition-colors"
+                className="inline-flex items-center gap-1 text-[10.5px] font-mono font-semibold text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white transition-colors"
               >
                 <span dir="ltr">{APP_REPO_SLUG}</span>
                 <ExternalLink className="w-2.5 h-2.5 shrink-0" />
@@ -238,7 +279,7 @@ export function UpdatePromptDialog() {
           {isChecking && (
             <div
               data-testid="update-dialog-checking"
-              className="px-3 py-2.5 bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33] flex items-center gap-2 text-[11px] font-semibold text-[#18181B] dark:text-white"
+              className="flex items-center gap-2 text-[11.5px] font-semibold text-[#52525B] dark:text-[#D4D4D8]"
             >
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F40009] shrink-0" />
               <span>جارٍ التحقق من آخر إصدار متاح على GitHub Releases…</span>
@@ -249,11 +290,11 @@ export function UpdatePromptDialog() {
           {!update && state.status === 'up_to_date' && (
             <div
               data-testid="update-dialog-up-to-date"
-              className="px-3 py-2 bg-[#ECFDF5] dark:bg-[#12261F] border border-[#A7F3D0] dark:border-[#1E4738] flex items-start gap-2 text-[11px] font-semibold text-[#047857] dark:text-[#34D399]"
+              className="flex items-center gap-2 text-[11.5px] font-semibold text-[#047857] dark:text-[#34D399]"
             >
-              <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>
-                أنت على أحدث إصدار متاح حالياً
+                أنت تستخدم أحدث إصدار متاح حالياً
                 {displayRelease ? (
                   <>
                     {' '}
@@ -266,58 +307,39 @@ export function UpdatePromptDialog() {
             </div>
           )}
 
-          {/* Release Notes & asset metadata */}
+          {/* Scannable Highlights (max 5 clean bullets) */}
           {displayRelease && (
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-extrabold text-[#18181B] dark:text-white">
-                  {update ? 'ملخص التغييرات' : `آخر إصدار منشور (v${displayRelease.version})`}
-                </span>
-                {displayRelease.assetName && (
-                  <span
-                    dir="ltr"
-                    className="text-[10px] font-mono text-[#52525B] dark:text-[#A1A1AA] tabular-nums"
-                  >
-                    {displayRelease.assetName}
-                    {assetSizeLabel ? ` · ${assetSizeLabel}` : ''}
-                  </span>
-                )}
+            <div className="space-y-2 border-t border-[#E4E4E2] dark:border-[#2C2C33] pt-3">
+              <div className="text-[11.5px] font-extrabold text-[#18181B] dark:text-white">
+                {update ? 'ما الجديد' : `أبرز ما في v${displayRelease.version}`}
               </div>
-              <div
+              <ul
                 data-testid="update-release-notes"
-                className="max-h-40 overflow-y-auto px-3 py-2 bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33] text-[11px] leading-relaxed text-[#3F3F46] dark:text-[#D4D4D8] whitespace-pre-wrap"
+                className="space-y-1.5 pr-4 list-disc text-[11.5px] leading-relaxed text-[#3F3F46] dark:text-[#D4D4D8] marker:text-[#F40009]"
               >
-                {displayRelease.body || 'تحسينات عامة واستقرار وأمان في نسخة سطح المكتب.'}
-              </div>
+                {parsedNotes.items.map((item) => (
+                  <li key={item} dir="auto">
+                    {item}
+                  </li>
+                ))}
+              </ul>
             </div>
           )}
 
-          {/* Data-safety guarantee for available update */}
-          {update && (
-            <div className="px-3 py-2 bg-[#ECFDF5] dark:bg-[#12261F] border border-[#A7F3D0] dark:border-[#1E4738] flex items-start gap-2 text-[10.5px] font-semibold text-[#047857] dark:text-[#34D399]">
-              <ShieldCheck className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-              <span>
-                {state.canAutoInstall
-                  ? 'سيتم حفظ جميع الجلسات وملف العمل المحلي تلقائياً قبل التثبيت وإعادة التشغيل لضمان سلامة بياناتك بالكامل.'
-                  : 'التنزيل مباشرةً من GitHub Releases الرسمي. جميع جلساتك وإعداداتك المحلية محفوظة عند تثبيت الإصدار الجديد فوق النسخة الحالية.'}
-              </span>
-            </div>
-          )}
-
-          {/* Download / install progress (signed Tauri updater) */}
-          {isInstallingPhase && (
+          {/* Download / install progress */}
+          {isBusyInstall && (
             <div
               data-testid="update-progress-section"
               className="space-y-1.5 pt-1"
             >
-              <div className="flex items-center justify-between text-[10.5px] font-bold text-[#18181B] dark:text-white tabular-nums">
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#18181B] dark:text-white tabular-nums">
                 <span className="inline-flex items-center gap-1.5">
-                  <Loader2 className="w-3 h-3 animate-spin text-[#F40009]" />
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F40009]" />
                   <span>
                     {state.status === 'downloading'
-                      ? 'جارٍ تنزيل حزمة التحديث والتحقق من التوقيع...'
+                      ? 'جارٍ تنزيل التحديث والتحقق من سلامته...'
                       : state.status === 'installing'
-                        ? 'جارٍ تثبيت الإصدار الجديد...'
+                        ? 'تم التحقق — جارٍ تجهيز التثبيت الصامت...'
                         : 'جارٍ إعادة تشغيل POST...'}
                   </span>
                 </span>
@@ -331,7 +353,7 @@ export function UpdatePromptDialog() {
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={percent}
-                className="w-full h-2 bg-[#E4E4E2] dark:bg-[#2C2C33] overflow-hidden"
+                className="w-full h-1.5 bg-[#E4E4E2] dark:bg-[#2C2C33] overflow-hidden"
               >
                 <div
                   className="h-full bg-[#F40009] transition-[width] duration-200 ease-out"
@@ -344,7 +366,7 @@ export function UpdatePromptDialog() {
               {(downloadedLabel || totalLabel) && state.status === 'downloading' && (
                 <div
                   dir="ltr"
-                  className="text-[10px] font-mono text-[#52525B] dark:text-[#A1A1AA] tabular-nums text-left"
+                  className="text-[10.5px] font-mono text-[#71717A] dark:text-[#A1A1AA] tabular-nums text-left"
                 >
                   {downloadedLabel ?? '0 B'}
                   {totalLabel ? ` / ${totalLabel}` : ''}
@@ -353,35 +375,71 @@ export function UpdatePromptDialog() {
             </div>
           )}
 
-          {/* Error state */}
-          {state.status === 'error' && state.errorMessageAr && (
+          {/* Error state + tailored recovery guidance */}
+          {isError && state.errorMessageAr && (
             <div
               data-testid="update-dialog-error"
-              className="px-3 py-2 bg-[#FEF2F2] dark:bg-[#261618] border border-[#FECACA] dark:border-[#522328] flex items-start gap-2 text-[10.5px] font-semibold text-[#991B1B] dark:text-[#FCA5A5]"
+              className="px-3 py-2 bg-[#FEF2F2] dark:bg-[#261618] border border-[#FECACA] dark:border-[#522328] flex items-start gap-2 text-[11px] text-[#991B1B] dark:text-[#FCA5A5]"
             >
               <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-              <span>{state.errorMessageAr}</span>
+              <div className="space-y-0.5">
+                <div className="font-bold">{state.errorMessageAr}</div>
+                {recoveryHint && (
+                  <div className="text-[10.5px] opacity-90">{recoveryHint}</div>
+                )}
+              </div>
             </div>
           )}
+
+          {/* Quiet reassurance & startup check toggle */}
+          <div className="pt-2 border-t border-[#E4E4E2] dark:border-[#2C2C33] space-y-2">
+            {update && (
+              <p className="flex items-center gap-1.5 text-[10.5px] font-semibold text-[#52525B] dark:text-[#A1A1AA]">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#047857] dark:text-[#34D399] shrink-0" />
+                <span>يُحفظ عملك وجلساتك تلقائياً قبل إعادة التشغيل.</span>
+              </p>
+            )}
+            <label className="inline-flex items-center gap-2 text-[10.5px] font-semibold text-[#52525B] dark:text-[#A1A1AA] cursor-pointer select-none">
+              <input
+                type="checkbox"
+                data-testid="update-auto-check-toggle"
+                checked={state.autoCheckOnStartup}
+                onChange={(e) => setAutoCheckOnStartup(e.target.checked)}
+                className="w-3.5 h-3.5 accent-[#F40009]"
+              />
+              <span>التحقق من التحديثات تلقائياً عند التشغيل</span>
+            </label>
+          </div>
         </div>
 
-        {/* Footer */}
+        {/* Contextual Footer */}
         <div className="px-4 py-2.5 bg-[#F6F6F5] dark:bg-[#18181B] border-t border-[#E4E4E2] dark:border-[#2C2C33] flex flex-wrap items-center justify-between gap-2 shrink-0">
-          <SafeExternalLinkButton
-            href={APP_RELEASES_URL}
-            testId="update-open-releases-link"
-            className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white underline underline-offset-2"
-          >
-            <span>صفحة الإصدارات على GitHub</span>
-            <ExternalLink className="w-3 h-3 shrink-0" />
-          </SafeExternalLinkButton>
+          {update && !isBusyInstall ? (
+            <button
+              type="button"
+              data-testid="update-skip-version-btn"
+              onClick={skipCurrentUpdate}
+              className="text-[10.5px] font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white bg-transparent border-0 p-0 cursor-pointer underline underline-offset-2"
+            >
+              تخطّي هذا الإصدار
+            </button>
+          ) : (
+            <SafeExternalLinkButton
+              href={APP_RELEASES_URL}
+              testId="update-open-releases-link"
+              className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white underline underline-offset-2"
+            >
+              <span>الإصدارات الرسمية</span>
+              <ExternalLink className="w-3 h-3 shrink-0" />
+            </SafeExternalLinkButton>
+          )}
 
           <div className="flex flex-wrap items-center gap-1.5">
             {!update && (
               <button
                 type="button"
                 data-testid="update-recheck-btn"
-                disabled={isChecking || isInstallingPhase}
+                disabled={isChecking || isBusyInstall}
                 onClick={() => void checkForUpdates({ silent: false })}
                 className="post-press h-8 px-3 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#18181B] dark:bg-white text-white dark:text-[#18181B] hover:bg-[#3F3F46] dark:hover:bg-[#E4E4E7] border-0 rounded-none disabled:opacity-50"
               >
@@ -394,30 +452,43 @@ export function UpdatePromptDialog() {
               </button>
             )}
 
-            <button
-              type="button"
-              data-testid="update-later-btn"
-              disabled={isInstallingPhase}
-              onClick={closePrompt}
-              className="post-press h-8 px-3 text-[11px] font-bold bg-[#EBEBEA] dark:bg-[#313138] hover:bg-[#DCDCD9] dark:hover:bg-[#3F3F46] text-[#18181B] dark:text-white border-0 rounded-none disabled:opacity-45"
-            >
-              {update ? 'لاحقاً' : 'إغلاق'}
-            </button>
+            {isDownloading ? (
+              <button
+                type="button"
+                data-testid="update-cancel-download-btn"
+                onClick={() => void cancelDownload()}
+                className="post-press h-8 px-3 text-[11px] font-bold bg-[#EBEBEA] dark:bg-[#313138] hover:bg-[#DCDCD9] dark:hover:bg-[#3F3F46] text-[#18181B] dark:text-white border-0 rounded-none"
+              >
+                إلغاء التنزيل
+              </button>
+            ) : (
+              <button
+                type="button"
+                data-testid="update-later-btn"
+                disabled={isInstallingFinal}
+                onClick={closePrompt}
+                className="post-press h-8 px-3 text-[11px] font-bold bg-[#EBEBEA] dark:bg-[#313138] hover:bg-[#DCDCD9] dark:hover:bg-[#3F3F46] text-[#18181B] dark:text-white border-0 rounded-none disabled:opacity-45"
+              >
+                {update ? 'لاحقاً' : 'إغلاق'}
+              </button>
+            )}
 
             {update && state.canAutoInstall && (
               <button
                 type="button"
                 data-testid="update-install-now-btn"
-                disabled={isInstallingPhase}
+                disabled={isBusyInstall}
                 onClick={() => void installUpdate()}
                 className="post-press h-8 px-3.5 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#F40009] hover:bg-[#D60008] text-white border-0 rounded-none disabled:opacity-55"
               >
-                {isInstallingPhase ? (
+                {isBusyInstall ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
                 ) : (
                   <ArrowDownToLine className="w-3.5 h-3.5" />
                 )}
-                <span>تثبيت وإعادة التشغيل الآن</span>
+                <span>
+                  {isError ? 'إعادة المحاولة' : 'تحديث وإعادة التشغيل'}
+                </span>
               </button>
             )}
 
@@ -428,7 +499,7 @@ export function UpdatePromptDialog() {
                 className="post-press h-8 px-3.5 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#F40009] hover:bg-[#D60008] text-white border-0 rounded-none"
               >
                 <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
-                <span>تنزيل الإصدار الجديد من GitHub</span>
+                <span>تنزيل من GitHub</span>
               </SafeExternalLinkButton>
             )}
           </div>

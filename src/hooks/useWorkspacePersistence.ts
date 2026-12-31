@@ -27,6 +27,7 @@ import {
 import {
   saveCustomComplianceProfiles,
 } from '../utils/complianceProfilesStorage';
+import { registerDesktopCloseGuard } from '../utils/pendingSaveGuard';
 import {
   loadReviewComments,
   saveReviewComments,
@@ -366,15 +367,24 @@ export function useWorkspacePersistence({
     storageManager,
   ]);
 
-  // Flush pending local-file write on tab close/unload safety seam
+  // Flush pending local-file write on tab close/unload safety seam (never block WebView2 close on desktop)
   React.useEffect(() => {
+    const cleanupDesktop = registerDesktopCloseGuard({
+      hasPendingWrites: () => storageManager.getStatus().dirty,
+      flushWrites: async () => {
+        await storageManager.flushPendingSave();
+      },
+    });
     const onBeforeUnload = () => {
       if (storageManager.getStatus().dirty) {
         void storageManager.flushPendingSave();
       }
     };
     window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    return () => {
+      window.removeEventListener('beforeunload', onBeforeUnload);
+      cleanupDesktop();
+    };
   }, [storageManager]);
 
   React.useEffect(() => {
