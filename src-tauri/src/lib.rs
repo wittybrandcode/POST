@@ -240,19 +240,22 @@ fn is_allowed_github_url(raw: &str) -> bool {
 }
 
 fn sanitize_version_for_filename(raw: &str) -> String {
-    let clean = raw
-        .trim()
+    let trimmed_raw = raw.trim();
+    let clean = trimmed_raw
         .strip_prefix('v')
-        .or_else(|| raw.trim().strip_prefix('V'))
-        .unwrap_or(raw.trim());
+        .or_else(|| trimmed_raw.strip_prefix('V'))
+        .unwrap_or(trimmed_raw);
     let mut out = String::with_capacity(clean.len());
     for ch in clean.chars() {
         if ch.is_ascii_alphanumeric() || ch == '.' || ch == '-' || ch == '_' {
             out.push(ch);
         }
     }
-    let collapsed = out.replace("..", ".");
-    let trimmed = collapsed.trim_matches('.').trim_matches('-').trim_matches('_');
+    let mut collapsed = out;
+    while collapsed.contains("..") {
+        collapsed = collapsed.replace("..", "");
+    }
+    let trimmed = collapsed.trim_matches(|c| c == '.' || c == '-' || c == '_');
     if trimmed.is_empty() {
         "latest".to_string()
     } else {
@@ -1336,6 +1339,7 @@ mod tests {
     fn sanitize_version_strips_traversal_and_unsafe_chars() {
         assert_eq!(sanitize_version_for_filename("v1.0.1"), "1.0.1");
         assert_eq!(sanitize_version_for_filename("../1.0.1/../../bad"), "1.0.1bad");
+        assert_eq!(sanitize_version_for_filename("../../"), "latest");
         assert_eq!(sanitize_version_for_filename("   "), "latest");
         assert_eq!(sanitize_version_for_filename("v1.2.0-beta.1"), "1.2.0-beta.1");
     }
