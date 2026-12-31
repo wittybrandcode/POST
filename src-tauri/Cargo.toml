@@ -1,6 +1,6 @@
 [package]
 name = "post-desktop"
-version = "1.0.0"
+version = "1.0.1"
 description = "POST — غرفة التحرير الصحفي (تطبيق سطح المكتب)"
 authors = ["POST Newsroom"]
 license = "MIT"

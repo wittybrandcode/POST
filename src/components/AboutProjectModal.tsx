@@ -1,6 +1,26 @@
 import React from 'react';
-import { BookOpen, Globe2, Layers, ShieldCheck, X } from 'lucide-react';
-import { APP_RELEASE_LABEL } from '../constants/version';
+import {
+  BookOpen,
+  Check,
+  Copy,
+  ExternalLink,
+  Globe2,
+  Layers,
+  ShieldCheck,
+  Tag,
+  X,
+} from 'lucide-react';
+import {
+  APP_RELEASES_URL,
+  APP_RELEASE_LABEL,
+  APP_REPO_SLUG,
+  APP_REPO_URL,
+  APP_SEMVER,
+  formatReleaseCopyText,
+  getAppBuildNumber,
+} from '../constants/version';
+import { isDesktopRuntime } from '../utils/apiBase';
+import { openExternalSafeUrl } from '../utils/desktopGoogleAuth';
 import { PostLogo } from './PostLogo';
 import { UpdateCheckerCard } from './UpdateCheckerCard';
 
@@ -44,6 +64,8 @@ const CAPABILITIES = [
 ] as const;
 
 export function AboutProjectModal({ open, onClose }: AboutProjectModalProps) {
+  const [copiedVersion, setCopiedVersion] = React.useState(false);
+
   React.useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -53,7 +75,34 @@ export function AboutProjectModal({ open, onClose }: AboutProjectModalProps) {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
+  React.useEffect(() => {
+    if (!copiedVersion) return;
+    const timer = window.setTimeout(() => setCopiedVersion(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copiedVersion]);
+
   if (!open) return null;
+
+  const handleOpenExternal =
+    (url: string) => (e: React.MouseEvent<HTMLAnchorElement>) => {
+      if (!isDesktopRuntime()) return;
+      e.preventDefault();
+      void openExternalSafeUrl(url);
+    };
+
+  const handleCopyVersion = async () => {
+    const text = formatReleaseCopyText(
+      APP_SEMVER,
+      APP_REPO_URL,
+      getAppBuildNumber(),
+    );
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedVersion(true);
+    } catch {
+      setCopiedVersion(false);
+    }
+  };
 
   return (
     <div
@@ -144,6 +193,67 @@ export function AboutProjectModal({ open, onClose }: AboutProjectModalProps) {
                 </p>
               </div>
             ))}
+          </div>
+
+          {/* Official Repository & Release Strip */}
+          <div
+            data-testid="about-repo-strip"
+            className="p-3 bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33] flex flex-wrap items-center justify-between gap-2.5"
+          >
+            <div className="min-w-0 space-y-0.5">
+              <div className="text-[10.5px] font-bold text-[#71717A] dark:text-[#A1A1AA]">
+                المستودع الرسمي والإصدار المعتمد
+              </div>
+              <div className="flex flex-wrap items-center gap-2 text-[11.5px] font-mono">
+                <span
+                  dir="ltr"
+                  data-testid="about-version-value"
+                  className="font-extrabold text-[#18181B] dark:text-white tabular-nums"
+                >
+                  v{APP_SEMVER}
+                </span>
+                <span className="text-[#D4D4D0] dark:text-[#3F3F46]">·</span>
+                <a
+                  href={APP_REPO_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="about-repo-link"
+                  onClick={handleOpenExternal(APP_REPO_URL)}
+                  className="inline-flex items-center gap-1 font-bold text-[#18181B] dark:text-white hover:text-[#F40009] dark:hover:text-[#F40009] transition-colors"
+                >
+                  <ExternalLink className="w-3 h-3 shrink-0" />
+                  <span dir="ltr">{APP_REPO_SLUG}</span>
+                </a>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <a
+                href={APP_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="about-releases-link"
+                onClick={handleOpenExternal(APP_RELEASES_URL)}
+                className="post-press h-7 px-2.5 inline-flex items-center gap-1.5 bg-[#EBEBEA] dark:bg-[#313138] hover:bg-[#DCDCD9] dark:hover:bg-[#3F3F46] text-[#18181B] dark:text-white text-[10.5px] font-bold border-0 rounded-none whitespace-nowrap"
+              >
+                <Tag className="w-3 h-3 shrink-0" />
+                <span>الإصدارات الرسمية</span>
+              </a>
+
+              <button
+                type="button"
+                data-testid="about-copy-version-btn"
+                onClick={() => void handleCopyVersion()}
+                className="post-press h-7 px-2.5 inline-flex items-center gap-1.5 bg-[#18181B] dark:bg-white hover:bg-[#313138] dark:hover:bg-[#E4E4E2] text-white dark:text-[#18181B] text-[10.5px] font-bold border-0 rounded-none whitespace-nowrap"
+              >
+                {copiedVersion ? (
+                  <Check className="w-3 h-3 shrink-0 text-[#34D399] dark:text-[#047857]" />
+                ) : (
+                  <Copy className="w-3 h-3 shrink-0" />
+                )}
+                <span>{copiedVersion ? 'تم النسخ' : 'نسخ بيانات النسخة'}</span>
+              </button>
+            </div>
           </div>
         </div>
 
