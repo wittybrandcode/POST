@@ -18,6 +18,18 @@ export const SPEECH_RATE_OPTIONS = [0.75, 1, 1.25, 1.5, 1.75, 2] as const;
 
 export const DEFAULT_SPEECH_RATE = 1;
 
+export const BUILTIN_AR_VOICE_ID = '__post_builtin_ar__';
+export const BUILTIN_TTS_MAX_CHARS = 180;
+export const LOCAL_TTS_MAX_CHARS = 220;
+
+export function isBuiltInVoiceId(name?: string | null): boolean {
+  return name === BUILTIN_AR_VOICE_ID;
+}
+
+export function getSpeechChunkMaxChars(lang: SpeechLang): number {
+  return lang === 'ar' ? BUILTIN_TTS_MAX_CHARS : LOCAL_TTS_MAX_CHARS;
+}
+
 const ARABIC_CHAR_RE = /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]/g;
 const LATIN_CHAR_RE = /[A-Za-zÀ-ÖØ-öø-ÿ]/g;
 const FRENCH_ACCENT_RE = /[àâäçéèêëîïôöùûüÿœæ]/gi;
@@ -305,6 +317,49 @@ export function pickPreferredVoice<T extends SpeechVoiceLike>(
     }
   }
   return best;
+}
+
+/**
+ * Determines whether playback should use the built-in Arabic audio engine
+ * (e.g. Windows WebView2 machines with only French/English SAPI5 voices).
+ */
+export function shouldUseBuiltInTts(
+  targetLang: SpeechLang,
+  voices: SpeechVoiceLike[],
+  preferredVoiceName?: string,
+): boolean {
+  if (targetLang !== 'ar') return false;
+  if (isBuiltInVoiceId(preferredVoiceName)) return true;
+
+  // If the user explicitly selected an installed Arabic voice, honor it.
+  if (preferredVoiceName) {
+    const manualArabic = voices.find(
+      (v) =>
+        v.name === preferredVoiceName &&
+        (v.lang || '').toLowerCase().startsWith('ar'),
+    );
+    if (manualArabic) return false;
+  }
+
+  // Otherwise automatically use built-in Arabic whenever no local Arabic voice exists.
+  const hasArabicVoice = voices.some((v) =>
+    (v.lang || '').toLowerCase().startsWith('ar'),
+  );
+  return !hasArabicVoice;
+}
+
+/**
+ * Resolves the active `<select>` value for the audio player voice dropdown.
+ */
+export function resolveEffectiveVoiceValue<T extends SpeechVoiceLike>(
+  voices: T[],
+  targetLang: SpeechLang,
+  preferredVoiceName?: string,
+): string {
+  if (shouldUseBuiltInTts(targetLang, voices, preferredVoiceName)) {
+    return BUILTIN_AR_VOICE_ID;
+  }
+  return pickPreferredVoice(voices, targetLang, preferredVoiceName)?.name ?? '';
 }
 
 /**

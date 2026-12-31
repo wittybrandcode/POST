@@ -1,10 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  BUILTIN_AR_VOICE_ID,
+  BUILTIN_TTS_MAX_CHARS,
   stripMarkdownForSpeech,
   splitArticleIntoSpeechChunks,
   detectSpeechLanguage,
+  getSpeechChunkMaxChars,
+  isBuiltInVoiceId,
   pickPreferredVoice,
+  resolveEffectiveVoiceValue,
+  shouldUseBuiltInTts,
   sortVoicesForLanguage,
   formatSpeechDuration,
 } from './articleSpeech.ts';
@@ -103,6 +109,48 @@ test('pickPreferredVoice prioritizes matching language, localService, and manual
     'ar',
   );
   assert.equal(noMatch, null);
+});
+
+test('shouldUseBuiltInTts auto-activates Arabic built-in engine on French-only Windows systems', () => {
+  const frenchOnlyWindowsVoices = [
+    { name: 'Microsoft Hortense - French (France)', lang: 'fr-FR', localService: true },
+    { name: 'Microsoft Julie - French (France)', lang: 'fr-FR', localService: true },
+    { name: 'Microsoft Paul - French (France)', lang: 'fr-FR', localService: true },
+  ];
+
+  assert.equal(shouldUseBuiltInTts('ar', frenchOnlyWindowsVoices), true);
+  assert.equal(shouldUseBuiltInTts('ar', []), true);
+  assert.equal(
+    shouldUseBuiltInTts('ar', frenchOnlyWindowsVoices, 'Microsoft Julie - French (France)'),
+    true,
+  );
+  assert.equal(
+    resolveEffectiveVoiceValue(frenchOnlyWindowsVoices, 'ar'),
+    BUILTIN_AR_VOICE_ID,
+  );
+  assert.equal(isBuiltInVoiceId(BUILTIN_AR_VOICE_ID), true);
+  assert.equal(shouldUseBuiltInTts('fr', frenchOnlyWindowsVoices), false);
+  assert.equal(
+    resolveEffectiveVoiceValue(frenchOnlyWindowsVoices, 'fr'),
+    'Microsoft Hortense - French (France)',
+  );
+
+  // When a real local Arabic voice IS installed, respect it unless user chooses built-in
+  const withLocalArabic = [
+    ...frenchOnlyWindowsVoices,
+    { name: 'Microsoft Hoda - Arabic (Egypt)', lang: 'ar-EG', localService: true },
+  ];
+  assert.equal(shouldUseBuiltInTts('ar', withLocalArabic), false);
+  assert.equal(
+    shouldUseBuiltInTts('ar', withLocalArabic, BUILTIN_AR_VOICE_ID),
+    true,
+  );
+  assert.equal(
+    resolveEffectiveVoiceValue(withLocalArabic, 'ar', 'Microsoft Hoda - Arabic (Egypt)'),
+    'Microsoft Hoda - Arabic (Egypt)',
+  );
+  assert.equal(getSpeechChunkMaxChars('ar'), BUILTIN_TTS_MAX_CHARS);
+  assert.equal(getSpeechChunkMaxChars('fr'), 220);
 });
 
 test('sortVoicesForLanguage separates matching voices before others', () => {

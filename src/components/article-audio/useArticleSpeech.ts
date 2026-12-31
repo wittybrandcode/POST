@@ -1,9 +1,14 @@
 import React from 'react';
+import { resolveApiUrl } from '../../utils/apiBase';
 import {
+  BUILTIN_AR_VOICE_ID,
   DEFAULT_SPEECH_RATE,
   SPEECH_RATE_OPTIONS,
   detectSpeechLanguage,
+  getSpeechChunkMaxChars,
   pickPreferredVoice,
+  resolveEffectiveVoiceValue,
+  shouldUseBuiltInTts,
   splitArticleIntoSpeechChunks,
   type SpeechChunk,
   type SpeechLang,
@@ -20,9 +25,13 @@ import {
   type ArticleSpeechController,
 } from './types';
 
+function canUseHtmlAudio(): boolean {
+  return typeof window !== 'undefined' && typeof Audio !== 'undefined';
+}
+
 export function useArticleSpeech(): ArticleSpeechController {
   const synth = getSpeechSynthesisSafe();
-  const isSupported = synth !== null;
+  const isSupported = synth !== null || canUseHtmlAudio();
 
   const initialPrefs = React.useMemo<AudioPrefs>(() => {
     if (typeof window === 'undefined') {
@@ -39,6 +48,7 @@ export function useArticleSpeech(): ArticleSpeechController {
   const [chunks, setChunks] = React.useState<SpeechChunk[]>([]);
   const [currentIndex, setCurrentIndex] = React.useState(0);
   const [status, setStatus] = React.useState<ArticleAudioStatus>('idle');
+  const [isLoadingChunk, setIsLoadingChunk] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
 
   const playbackTokenRef = React.useRef(0);
@@ -51,6 +61,13 @@ export function useArticleSpeech(): ArticleSpeechController {
   const prefsRef = React.useRef<AudioPrefs>(prefs);
   const voicesRef = React.useRef<SpeechSynthesisVoice[]>(voices);
 
+  const audioRef = React.useRef<HTMLAudioElement | null>(null);
+  const pausedAudioIndexRef = React.useRef<number | null>(null);
+  const audioAbortRef = React.useRef<AbortController | null>(null);
+  const audioCacheRef = React.useRef<Map<string, string>>(new Map());
+  const cacheGenerationRef = React.useRef(0);
+  const prefetchingKeysRef = React.useRef<Set<string>>(new Set());
+
   chunksRef.current = chunks;
   activeTrackRef.current = activeTrack;
   currentIndexRef.current = currentIndex;
@@ -58,7 +75,73 @@ export function useArticleSpeech(): ArticleSpeechController {
   prefsRef.current = prefs;
   voicesRef.current = voices;
 
-  // Load local/system voices (handles async voiceschanged in Chromium)
+  const revokeAudioCache = React.useCallback(() => {
+    cacheGenerationRef.current += 1;
+    prefetchingKeysRef.current.clear();
+    if (typeof URL !== 'undefined' && typeof URL.revokeObjectURL === 'function') {
+      for (const blobUrl of audioCacheRef.current.values()) {
+        try {
+          URL.revokeObjectURL(blobUrl);
+        } catch {
+          // Ignore revoke failures
+        }
+      }
+    }
+    audioCacheRef.current.clear();
+  }, []);
+
+  const stopAudioElement = React.useCallback((clearPaused = true) => {
+    if (audioAbortRef.current) {
+      audioAbortRef.current.abort();
+      audioAbortRef.current = null;
+    }
+    if (audioRef.current) {
+      const el = audioRef.current;
+      el.onended = null;
+      el.onerror = null;
+      try {
+        el.pause();
+      } catch {
+        // Ignore pause errors
+      }
+      if (clearPaused) {
+        audioRef.current = null;
+        pausedAudioIndexRef.current = null;
+      }
+    } else if (clearPaused) {
+      pausedAudioIndexRef.current = null;
+    }
+    setIsLoadingChunk(false);
+  }, []);
+
+  const cancelPlayback = React.useCallback(
+    (preservePausedAudio = false) => {
+      playbackTokenRef.current += 1;
+      if (preservePausedAudio && audioRef.current) {
+        if (audioAbortRef.current) {
+          audioAbortRef.current.abort();
+          audioAbortRef.current = null;
+        }
+        try {
+          audioRef.current.pause();
+        } catch {
+          // Ignore
+        }
+        pausedAudioIndexRef.current = currentIndexRef.current;
+        setIsLoadingChunk(false);
+      } else {
+        stopAudioElement(true);
+      }
+      try {
+        getSpeechSynthesisSafe()?.cancel();
+      } catch {
+        // Ignore cancel errors
+      }
+    },
+    [stopAudioElement],
+  );
+
+  // Load local/system voices (handles async voiceschanged in Chromium/WebView2)
   React.useEffect(() => {
     const s = getSpeechSynthesisSafe();
     if (!s) return;
@@ -81,38 +164,83 @@ export function useArticleSpeech(): ArticleSpeechController {
     };
   }, []);
 
-  // Cancel any active speech when unmounting the app
+  // Cancel any active speech and release blob URLs when unmounting
   React.useEffect(() => {
     return () => {
       playbackTokenRef.current += 1;
+      stopAudioElement(true);
+      revokeAudioCache();
       try {
         getSpeechSynthesisSafe()?.cancel();
       } catch {
         // Ignore cleanup errors
       }
     };
-  }, []);
+  }, [revokeAudioCache, stopAudioElement]);
 
-  const cancelPlayback = React.useCallback(() => {
-    playbackTokenRef.current += 1;
-    try {
-      getSpeechSynthesisSafe()?.cancel();
-    } catch {
-      // Ignore cancel errors
-    }
-  }, []);
+  const fetchBuiltInAudioUrl = React.useCallback(
+    async (
+      text: string,
+      lang: SpeechLang,
+      signal?: AbortSignal,
+    ): Promise<string> => {
+      const key = `${lang}:${text}`;
+      const cached = audioCacheRef.current.get(key);
+      if (cached) return cached;
+
+      const generation = cacheGenerationRef.current;
+      const response = await fetch(resolveApiUrl('/api/editorial/tts'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, lang }),
+        signal,
+      });
+
+      if (!response.ok) {
+        throw new Error(`TTS HTTP ${response.status}`);
+      }
+
+      const blob = await response.blob();
+      if (blob.size < 128) {
+        throw new Error('TTS returned empty audio');
+      }
+
+      const blobUrl = URL.createObjectURL(blob);
+      if (cacheGenerationRef.current !== generation) {
+        URL.revokeObjectURL(blobUrl);
+        throw new DOMException('Stale TTS cache entry', 'AbortError');
+      }
+
+      audioCacheRef.current.set(key, blobUrl);
+      return blobUrl;
+    },
+    [],
+  );
+
+  const prefetchBuiltInChunk = React.useCallback(
+    (index: number, lang: SpeechLang) => {
+      const chunk = chunksRef.current[index];
+      if (!chunk || !canUseHtmlAudio()) return;
+      const key = `${lang}:${chunk.text}`;
+      if (audioCacheRef.current.has(key) || prefetchingKeysRef.current.has(key)) {
+        return;
+      }
+      prefetchingKeysRef.current.add(key);
+      void fetchBuiltInAudioUrl(chunk.text, lang)
+        .catch(() => {
+          // Silent prefetch failure; real playback will handle/report errors.
+        })
+        .finally(() => {
+          prefetchingKeysRef.current.delete(key);
+        });
+    },
+    [fetchBuiltInAudioUrl],
+  );
 
   const speakFromIndex = React.useCallback(
     (index: number, overrideRate?: number, overrideVoiceName?: string) => {
-      const s = getSpeechSynthesisSafe();
       const list = chunksRef.current;
       const track = activeTrackRef.current;
-
-      if (!s) {
-        setError('القراءة الصوتية المحلية غير مدعومة في هذا المتصفح.');
-        setStatus('idle');
-        return;
-      }
 
       if (!track || list.length === 0) {
         setStatus('idle');
@@ -123,11 +251,42 @@ export function useArticleSpeech(): ArticleSpeechController {
       const chunk = list[safeIndex];
       if (!chunk) return;
 
+      const chosenVoiceName =
+        overrideVoiceName ?? prefsRef.current.voiceByLang[track.lang];
+      const useBuiltIn = shouldUseBuiltInTts(
+        track.lang,
+        voicesRef.current,
+        chosenVoiceName,
+      );
+      const effectiveRate = overrideRate ?? prefsRef.current.rate;
+
+      // Resume paused built-in audio at exact timestamp when unchanged
+      if (
+        useBuiltIn &&
+        overrideVoiceName === undefined &&
+        audioRef.current &&
+        pausedAudioIndexRef.current === safeIndex
+      ) {
+        playbackTokenRef.current += 1;
+        const token = playbackTokenRef.current;
+        const resumeEl = audioRef.current;
+        resumeEl.playbackRate = effectiveRate;
+        setError(null);
+        setStatus('playing');
+        pausedAudioIndexRef.current = null;
+        resumeEl.play().catch(() => {
+          if (playbackTokenRef.current !== token) return;
+          stopAudioElement(true);
+          setStatus('paused');
+        });
+        return;
+      }
+
       playbackTokenRef.current += 1;
       const token = playbackTokenRef.current;
-
+      stopAudioElement(true);
       try {
-        s.cancel();
+        getSpeechSynthesisSafe()?.cancel();
       } catch {
         // Ignore
       }
@@ -137,8 +296,79 @@ export function useArticleSpeech(): ArticleSpeechController {
       setError(null);
       setStatus('playing');
 
-      const chosenVoiceName =
-        overrideVoiceName ?? prefsRef.current.voiceByLang[track.lang];
+      if (useBuiltIn) {
+        if (!canUseHtmlAudio()) {
+          setError('تشغيل الصوت العربي المدمج غير مدعوم في هذه البيئة.');
+          setStatus('idle');
+          return;
+        }
+
+        const key = `${track.lang}:${chunk.text}`;
+        const hasCached = audioCacheRef.current.has(key);
+        if (!hasCached) {
+          setIsLoadingChunk(true);
+        }
+
+        const controller = new AbortController();
+        audioAbortRef.current = controller;
+
+        void fetchBuiltInAudioUrl(chunk.text, track.lang, controller.signal)
+          .then((blobUrl) => {
+            if (playbackTokenRef.current !== token) return;
+            setIsLoadingChunk(false);
+
+            const audio = new Audio(blobUrl);
+            audio.playbackRate = effectiveRate;
+            audioRef.current = audio;
+            pausedAudioIndexRef.current = null;
+
+            audio.onended = () => {
+              if (playbackTokenRef.current !== token) return;
+              audioRef.current = null;
+              pausedAudioIndexRef.current = null;
+              const nextIdx = safeIndex + 1;
+              if (nextIdx < chunksRef.current.length) {
+                speakFromIndex(nextIdx);
+              } else {
+                setStatus('ended');
+                setCurrentIndex(0);
+                currentIndexRef.current = 0;
+              }
+            };
+
+            audio.onerror = () => {
+              if (playbackTokenRef.current !== token) return;
+              stopAudioElement(true);
+              setError('تعذر تشغيل المقطع الصوتي العربي في هذا المشغّل.');
+              setStatus('paused');
+            };
+
+            // Warm the next sentence silently while current sentence plays
+            if (safeIndex + 1 < chunksRef.current.length) {
+              prefetchBuiltInChunk(safeIndex + 1, track.lang);
+            }
+
+            return audio.play();
+          })
+          .catch((err) => {
+            if (playbackTokenRef.current !== token) return;
+            if (err instanceof DOMException && err.name === 'AbortError') return;
+            setIsLoadingChunk(false);
+            setError(
+              'تعذر تشغيل الصوت العربي المدمج حالياً. تأكد من الاتصال بالإنترنت، أو ثبّت حزمة الصوت العربية من إعدادات Windows ← الوقت واللغة ← الكلام.',
+            );
+            setStatus('paused');
+          });
+        return;
+      }
+
+      const s = getSpeechSynthesisSafe();
+      if (!s) {
+        setError('القراءة الصوتية المحلية غير مدعومة في هذا المتصفح.');
+        setStatus('idle');
+        return;
+      }
+
       const resolvedVoice = pickPreferredVoice(
         voicesRef.current,
         track.lang,
@@ -156,7 +386,7 @@ export function useArticleSpeech(): ArticleSpeechController {
       if (resolvedVoice) {
         utterance.voice = resolvedVoice;
       }
-      utterance.rate = overrideRate ?? prefsRef.current.rate;
+      utterance.rate = effectiveRate;
       utterance.pitch = 1;
 
       utterance.onend = () => {
@@ -191,7 +421,7 @@ export function useArticleSpeech(): ArticleSpeechController {
         }
       }
     },
-    [],
+    [fetchBuiltInAudioUrl, prefetchBuiltInChunk, stopAudioElement],
   );
 
   const playArticle = React.useCallback(
@@ -204,7 +434,7 @@ export function useArticleSpeech(): ArticleSpeechController {
         chunksRef.current.length > 0
       ) {
         if (statusRef.current === 'playing') {
-          cancelPlayback();
+          cancelPlayback(true);
           setStatus('paused');
           return;
         }
@@ -214,13 +444,19 @@ export function useArticleSpeech(): ArticleSpeechController {
         return;
       }
 
-      const nextChunks = splitArticleIntoSpeechChunks(track.markdown, 220);
+      const lang = detectSpeechLanguage(track.markdown);
+      const nextChunks = splitArticleIntoSpeechChunks(
+        track.markdown,
+        getSpeechChunkMaxChars(lang),
+      );
       if (nextChunks.length === 0) {
         setError('لا يوجد نص قابل للقراءة الصوتية في هذا المقال.');
         return;
       }
 
-      const lang = detectSpeechLanguage(track.markdown);
+      revokeAudioCache();
+      stopAudioElement(true);
+
       const nextTrack = { ...track, lang };
       activeTrackRef.current = nextTrack;
       chunksRef.current = nextChunks;
@@ -233,13 +469,13 @@ export function useArticleSpeech(): ArticleSpeechController {
 
       speakFromIndex(0);
     },
-    [cancelPlayback, speakFromIndex],
+    [cancelPlayback, revokeAudioCache, speakFromIndex, stopAudioElement],
   );
 
   const togglePlayPause = React.useCallback(() => {
     if (!activeTrackRef.current || chunksRef.current.length === 0) return;
     if (statusRef.current === 'playing') {
-      cancelPlayback();
+      cancelPlayback(true);
       setStatus('paused');
     } else {
       const startIndex =
@@ -249,14 +485,15 @@ export function useArticleSpeech(): ArticleSpeechController {
   }, [cancelPlayback, speakFromIndex]);
 
   const stop = React.useCallback(() => {
-    cancelPlayback();
+    cancelPlayback(false);
     setStatus('idle');
     setCurrentIndex(0);
     currentIndexRef.current = 0;
   }, [cancelPlayback]);
 
   const close = React.useCallback(() => {
-    cancelPlayback();
+    cancelPlayback(false);
+    revokeAudioCache();
     activeTrackRef.current = null;
     chunksRef.current = [];
     currentIndexRef.current = 0;
@@ -265,13 +502,14 @@ export function useArticleSpeech(): ArticleSpeechController {
     setCurrentIndex(0);
     setStatus('idle');
     setError(null);
-  }, [cancelPlayback]);
+  }, [cancelPlayback, revokeAudioCache]);
 
   const jumpToChunk = React.useCallback(
     (index: number) => {
       const list = chunksRef.current;
       if (list.length === 0) return;
       const safeIndex = Math.max(0, Math.min(index, list.length - 1));
+      stopAudioElement(true);
       if (statusRef.current === 'playing') {
         speakFromIndex(safeIndex);
       } else {
@@ -282,7 +520,7 @@ export function useArticleSpeech(): ArticleSpeechController {
         }
       }
     },
-    [speakFromIndex],
+    [speakFromIndex, stopAudioElement],
   );
 
   const prevChunk = React.useCallback(() => {
@@ -302,6 +540,11 @@ export function useArticleSpeech(): ArticleSpeechController {
       prefsRef.current = nextPrefs;
       setPrefs(nextPrefs);
       saveAudioPrefs(nextPrefs);
+
+      if (audioRef.current) {
+        audioRef.current.playbackRate = nextRate;
+        return;
+      }
 
       if (statusRef.current === 'playing') {
         speakFromIndex(currentIndexRef.current, nextRate);
@@ -324,11 +567,12 @@ export function useArticleSpeech(): ArticleSpeechController {
     (name: string) => {
       const track = activeTrackRef.current;
       if (!track) return;
+      const nextVoice = name || (track.lang === 'ar' ? BUILTIN_AR_VOICE_ID : undefined);
       const nextPrefs: AudioPrefs = {
         ...prefsRef.current,
         voiceByLang: {
           ...prefsRef.current.voiceByLang,
-          [track.lang]: name || undefined,
+          [track.lang]: nextVoice,
         },
       };
       prefsRef.current = nextPrefs;
@@ -336,13 +580,24 @@ export function useArticleSpeech(): ArticleSpeechController {
       saveAudioPrefs(nextPrefs);
 
       if (statusRef.current === 'playing') {
-        speakFromIndex(currentIndexRef.current, undefined, name || undefined);
+        speakFromIndex(currentIndexRef.current, undefined, nextVoice);
+      } else {
+        stopAudioElement(true);
       }
     },
-    [speakFromIndex],
+    [speakFromIndex, stopAudioElement],
   );
 
   const resolvedLang: SpeechLang = activeTrack?.lang ?? 'ar';
+  const isUsingBuiltInArabic = React.useMemo(
+    () =>
+      shouldUseBuiltInTts(
+        resolvedLang,
+        voices,
+        prefs.voiceByLang[resolvedLang],
+      ),
+    [prefs.voiceByLang, resolvedLang, voices],
+  );
   const preferredVoice = React.useMemo(
     () =>
       pickPreferredVoice(
@@ -352,7 +607,16 @@ export function useArticleSpeech(): ArticleSpeechController {
       ),
     [prefs.voiceByLang, resolvedLang, voices],
   );
-  const hasMatchingVoice = Boolean(preferredVoice);
+  const selectedVoiceName = React.useMemo(
+    () =>
+      resolveEffectiveVoiceValue(
+        voices,
+        resolvedLang,
+        prefs.voiceByLang[resolvedLang],
+      ),
+    [prefs.voiceByLang, resolvedLang, voices],
+  );
+  const hasMatchingVoice = isUsingBuiltInArabic || Boolean(preferredVoice);
 
   const totalChars = React.useMemo(
     () => chunks.reduce((sum, c) => sum + c.text.length, 0),
@@ -374,8 +638,10 @@ export function useArticleSpeech(): ArticleSpeechController {
     status,
     rate: prefs.rate,
     voices,
-    selectedVoiceName: preferredVoice?.name ?? '',
+    selectedVoiceName,
     hasMatchingVoice,
+    isUsingBuiltInArabic,
+    isLoadingChunk,
     totalChars,
     remainingChars,
     error,

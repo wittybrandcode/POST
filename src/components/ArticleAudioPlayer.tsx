@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  BUILTIN_AR_VOICE_ID,
   formatSpeechDuration,
   sortVoicesForLanguage,
 } from '../utils/articleSpeech';
@@ -42,6 +43,8 @@ export function ArticleAudioPlayerBar({
     voices,
     selectedVoiceName,
     hasMatchingVoice,
+    isUsingBuiltInArabic,
+    isLoadingChunk,
     totalChars,
     remainingChars,
     error,
@@ -70,12 +73,15 @@ export function ArticleAudioPlayerBar({
       : 0;
 
   const sortedVoices = sortVoicesForLanguage(voices, activeTrack.lang);
+  const showBuiltInArabicOption = activeTrack.lang === 'ar';
   const showNoVoiceHint =
-    isSupported && voices.length === 0
-      ? 'لا توجد أصوات محلية مثبّتة في هذا المتصفح حالياً'
-      : isSupported && !hasMatchingVoice
-        ? `لا يوجد صوت محلي مخصّص لـ${getLanguageLabelAr(activeTrack.lang)} — يُستخدَم الصوت الافتراضي للنظام`
-        : null;
+    isUsingBuiltInArabic
+      ? null
+      : isSupported && voices.length === 0
+        ? 'لا توجد أصوات محلية مثبّتة في هذا المتصفح حالياً'
+        : isSupported && !hasMatchingVoice
+          ? `لا يوجد صوت محلي مخصّص لـ${getLanguageLabelAr(activeTrack.lang)} — يُستخدَم الصوت الافتراضي للنظام`
+          : null;
 
   const handleSeekClick = (e: React.MouseEvent<HTMLDivElement>) => {
     if (totalChunks === 0) return;
@@ -161,9 +167,11 @@ export function ArticleAudioPlayerBar({
               <div className="flex items-center gap-1.5 min-w-0">
                 <Volume2
                   className={`w-3.5 h-3.5 shrink-0 ${
-                    isPlaying
-                      ? 'text-[#F40009]'
-                      : 'text-[#52525B] dark:text-[#A1A1AA]'
+                    isLoadingChunk
+                      ? 'text-[#F40009] animate-pulse'
+                      : isPlaying
+                        ? 'text-[#F40009]'
+                        : 'text-[#52525B] dark:text-[#A1A1AA]'
                   }`}
                   aria-hidden="true"
                 />
@@ -234,16 +242,21 @@ export function ArticleAudioPlayerBar({
               {rate}x
             </button>
 
-            {voices.length > 0 && (
+            {(showBuiltInArabicOption || voices.length > 0) && (
               <select
                 data-testid="audio-voice-select"
-                aria-label="اختيار الصوت المحلي"
+                aria-label="اختيار صوت القراءة"
                 value={selectedVoiceName}
                 onChange={(e) => setSelectedVoiceName(e.target.value)}
-                className="h-8 max-w-[9.5rem] px-2 text-[11px] font-semibold bg-[#FFFFFF] dark:bg-[#27272C] text-[#18181B] dark:text-white border-0 rounded-none focus:outline-none truncate"
+                className="h-8 max-w-[11.5rem] px-2 text-[11px] font-semibold bg-[#FFFFFF] dark:bg-[#27272C] text-[#18181B] dark:text-white border-0 rounded-none focus:outline-none truncate"
               >
-                {sortedVoices.matching.length > 0 && (
+                {(showBuiltInArabicOption || sortedVoices.matching.length > 0) && (
                   <optgroup label={`أصوات ${getLanguageLabelAr(activeTrack.lang)}`}>
+                    {showBuiltInArabicOption && (
+                      <option value={BUILTIN_AR_VOICE_ID}>
+                        العربية — صوت مدمج
+                      </option>
+                    )}
                     {sortedVoices.matching.map((voice) => (
                       <option key={`${voice.name}-${voice.lang}`} value={voice.name}>
                         {voice.name} ({voice.lang})
@@ -251,7 +264,7 @@ export function ArticleAudioPlayerBar({
                     ))}
                   </optgroup>
                 )}
-                {sortedVoices.others.length > 0 && (
+                {!showBuiltInArabicOption && sortedVoices.others.length > 0 && (
                   <optgroup label="أصوات أخرى متاحة">
                     {sortedVoices.others.map((voice) => (
                       <option key={`${voice.name}-${voice.lang}`} value={voice.name}>

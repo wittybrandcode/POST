@@ -18,6 +18,8 @@ export interface ArticleSpeechController {
   voices: SpeechSynthesisVoice[];
   selectedVoiceName: string;
   hasMatchingVoice: boolean;
+  isUsingBuiltInArabic: boolean;
+  isLoadingChunk: boolean;
   totalChars: number;
   remainingChars: number;
   error: string | null;

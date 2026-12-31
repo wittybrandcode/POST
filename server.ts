@@ -11,6 +11,7 @@ import { registerDesktopAuthRoutes } from './server/routes/desktopAuthRoutes.ts'
 import { registerDocumentRoutes } from './server/routes/documentRoutes.ts';
 import { registerEditorialRoutes } from './server/routes/editorialRoutes.ts';
 import { registerSystemRoutes } from './server/routes/systemRoutes.ts';
+import { registerTtsRoutes } from './server/routes/ttsRoutes.ts';
 import { requestLoggerMiddleware } from './server/observability.ts';
 import {
   createSlidingWindowRateLimiter,
@@ -68,6 +69,10 @@ async function startServer(): Promise<void> {
     windowMs: 60_000,
     maxRequests: 20,
   });
+  const ttsRateLimiter = createSlidingWindowRateLimiter({
+    windowMs: 60_000,
+    maxRequests: Math.max(90, RATE_LIMIT_RPM * 4),
+  });
 
   // Register raw upload route before JSON body parser
   registerDocumentRoutes(app, uploadRateLimiter);
@@ -98,6 +103,9 @@ async function startServer(): Promise<void> {
   registerEditorialRoutes(app, {
     editorialRules,
     chatRateLimiter,
+  });
+  registerTtsRoutes(app, {
+    rateLimiter: ttsRateLimiter,
   });
   const isProd = process.env.NODE_ENV === 'production';
   if (!isProd) {
