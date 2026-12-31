@@ -176,7 +176,16 @@ jobs:
             echo "commit_subject=${COMMIT_SUBJECT}"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Build frontend, server & stage sidecar binary before Rust tests
+        shell: bash
+        env:
+          TAURI_ENV_TARGET_TRIPLE: x86_64-pc-windows-msvc
+          VITE_APP_BUILD_NUMBER: ${{ github.run_number }}
+        run: npm run build && npm run build:server && node scripts/stage-desktop-sidecar.mjs
+
       - name: Run Rust updater & security unit tests
+        env:
+          TAURI_ENV_TARGET_TRIPLE: x86_64-pc-windows-msvc
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
       - name: Build & publish Windows NSIS installer via tauri-action
