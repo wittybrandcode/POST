@@ -123,10 +123,29 @@ async function startServer(): Promise<void> {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(RESOURCES_DIR, 'dist');
-    app.use(express.static(distDir, { maxAge: '1d' }));
-    app.get('*', (_req: Request, res: Response) => {
+    app.get('/sw.js', (_req: Request, res: Response) => {
+      const swPath = path.join(distDir, 'sw.js');
+      if (fs.existsSync(swPath)) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+        res.sendFile(swPath);
+      } else {
+        res.status(404).type('text/plain').send('Not Found');
+      }
+    });
+    app.use(express.static(distDir, { maxAge: '1d', index: false }));
+    app.get('*', (req: Request, res: Response) => {
+      const reqPath = req.path || '';
+      if (
+        reqPath.startsWith('/api/') ||
+        reqPath.startsWith('/assets/') ||
+        /\.(?:js|mjs|cjs|css|map|png|jpe?g|gif|svg|ico|webp|avif|woff2?|ttf|eot|json|webmanifest|wasm)$/i.test(reqPath)
+      ) {
+        res.status(404).type('text/plain').send('Not Found');
+        return;
+      }
       const indexHtml = path.join(distDir, 'index.html');
       if (fs.existsSync(indexHtml)) {
+        res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
         res.sendFile(indexHtml);
       } else {
         res.status(404).send('Not Found');

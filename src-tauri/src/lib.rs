@@ -461,7 +461,9 @@ async fn fetch_target_release(
             .map_err(|e| format!("error sending request: {e}"))?;
 
         if resp.status().as_u16() == 404 {
-            return Ok(None);
+            return Err(
+                "تعذر الوصول إلى الإصدارات على GitHub (404): قد يكون المستودع خاصاً (Private) أو لا يوجد إصدار منشور للعامة بعد.".to_string(),
+            );
         }
         if !resp.status().is_success() {
             return Err(format!("GitHub Releases API ({})", resp.status().as_u16()));
@@ -484,7 +486,9 @@ async fn fetch_target_release(
         .map_err(|e| format!("error sending request: {e}"))?;
 
     if resp.status().as_u16() == 404 {
-        return Ok(None);
+        return Err(
+            "تعذر الوصول إلى الإصدارات على GitHub (404): قد يكون المستودع خاصاً (Private) أو لا يوجد إصدار منشور للعامة بعد.".to_string(),
+        );
     }
     if !resp.status().is_success() {
         return Err(format!("GitHub Releases API ({})", resp.status().as_u16()));

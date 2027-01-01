@@ -338,7 +338,9 @@ export async function fetchLatestGitHubRelease(
     headers: { Accept: 'application/vnd.github+json' },
   });
   if (res.status === 404) {
-    return null;
+    throw new Error(
+      'تعذر الوصول إلى الإصدارات على GitHub (404): قد يكون المستودع خاصاً (Private) أو لا يوجد إصدار منشور للعامة بعد.',
+    );
   }
   if (!res.ok) {
     throw new Error(`GitHub Releases API (${res.status})`);
@@ -898,7 +900,10 @@ export function createAppUpdaterController(
         return await applyGitHubReleaseCheck(state.currentVersion, now(), silent);
       } catch (err) {
         const raw = err instanceof Error ? err.message : String(err ?? '');
-        if (silent && isLikelyNetworkOfflineError(raw)) {
+        if (
+          silent &&
+          (isLikelyNetworkOfflineError(raw) || raw.includes('(404)'))
+        ) {
           if (state.status === 'checking') {
             emit({ status: 'idle', errorMessageAr: null, errorKind: null });
           }

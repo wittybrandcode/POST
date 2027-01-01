@@ -199,11 +199,10 @@ jobs:
           releaseName: ${{ steps.meta.outputs.release_name }}
           includeUpdaterJson: false
           releaseBody: |
-            - إصلاح قراءة المقالات باللغة العربية: محرك صوت عربي مدمج يعمل تلقائياً حتى عند عدم توفر أصوات عربية محلية على Windows، مع تشغيل سلس وجلب مسبق للجمل.
-            - منع ظهور أو استخدام الأصوات الفرنسية عند قراءة المقالات العربية وتحديث سياسة الوسائط داخل تطبيق سطح المكتب (WebView2).
-            - تحديثات داخل التطبيق مباشرة من GitHub Releases مع تحقق SHA-256 وفحص سلامة PE وحفظ تلقائي للعمل قبل التثبيت.
-            - Built-in Arabic article TTS engine that works automatically on Windows systems without local Arabic voices, with prefetching and exact pause/resume.
-            - Removed mismatched foreign-voice fallback for Arabic articles and enabled WebView2 audio playback via CSP media-src.
+            - اختبار التحديث المباشر إلى v1.0.3: عرض وقت آخر فحص داخل نافذة التحديثات، وتنبيه واضح عند إرجاع GitHub خطأ 404 (مستودع خاص أو غير منشور).
+            - محرك صوت عربي مدمج يعمل تلقائياً عند غياب أصوات عربية محلية على Windows، مع حماية بدء التشغيل ومنع الشاشة البيضاء.
+            - Direct update test release v1.0.3: shows last check timestamp and honest guidance when GitHub Releases returns HTTP 404.
+            - Includes built-in Arabic article TTS engine, CSP media-src support, and white-screen startup safeguards.
           releaseDraft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
           prerelease: ${{ (github.event_name == 'workflow_dispatch' && inputs.prerelease) || contains(steps.meta.outputs.release_tag, '-') }}
           args: --bundles nsis --target x86_64-pc-windows-msvc

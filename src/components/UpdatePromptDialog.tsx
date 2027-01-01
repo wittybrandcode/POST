@@ -33,7 +33,25 @@ function formatVersionLabel(version: string, buildNumber: number): string {
   return `v${clean}`;
 }
 
-function getErrorRecoveryHint(kind: UpdateErrorKind | null): string | null {
+function formatCheckTimeAr(ts: number | null): string | null {
+  if (!ts) return null;
+  try {
+    return new Date(ts).toLocaleTimeString('ar', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return null;
+  }
+}
+
+function getErrorRecoveryHint(
+  kind: UpdateErrorKind | null,
+  errorMessageAr?: string | null,
+): string | null {
+  if (errorMessageAr && errorMessageAr.includes('404')) {
+    return 'اجعل مستودع GitHub عاماً (Public) أو انشر التحديث في مستودع إصدارات عام حتى يتمكن التطبيق من اكتشافه بدون تسجيل دخول.';
+  }
   if (kind === 'network') {
     return 'تحقق من اتصال الشبكة أو جدار الحماية ثم اضغط «إعادة المحاولة».';
   }
@@ -178,10 +196,17 @@ export function UpdatePromptDialog() {
   const releaseDateLabel = formatReleaseDate(displayRelease?.date, 'ar');
   const releaseSizeLabel = formatReleaseSize(displayRelease?.assetSizeBytes ?? null);
   const parsedNotes = parseDesktopUpdateNotes(displayRelease?.body, 'ar');
-  const recoveryHint = getErrorRecoveryHint(state.errorKind);
+  const recoveryHint = getErrorRecoveryHint(state.errorKind, state.errorMessageAr);
+  const lastCheckedLabel = formatCheckTimeAr(state.lastCheckedAt);
   const percent = state.progressPercent ?? 0;
   const currentLabel = formatVersionLabel(state.currentVersion, state.buildNumber);
-  const metaParts = [releaseDateLabel, releaseSizeLabel].filter(Boolean).join(' · ');
+  const metaParts = [
+    releaseDateLabel,
+    releaseSizeLabel,
+    !update && lastCheckedLabel ? `آخر فحص: ${lastCheckedLabel}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   const downloadUrl =
     update?.downloadUrl && isSafeReleaseUrl(update.downloadUrl)

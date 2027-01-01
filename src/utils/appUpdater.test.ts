@@ -108,6 +108,34 @@ test('fetchLatestGitHubRelease selects the setup .exe asset and sanitizes notes'
   assert.equal(release.body, 'تحديث جديد\nإصلاح دخول الجيميل');
 });
 
+test('fetchLatestGitHubRelease surfaces a clear Arabic error on HTTP 404 (private repo or unpublished release)', async () => {
+  await assert.rejects(
+    () =>
+      fetchLatestGitHubRelease('1.0.1', async () => {
+        return new Response('{"message":"Not Found"}', { status: 404 });
+      }),
+    /404/,
+  );
+
+  const controller = createAppUpdaterController({
+    bridge: null,
+    currentVersion: '1.0.1',
+    fetchLatestRelease: async () => {
+      throw new Error(
+        'تعذر الوصول إلى الإصدارات على GitHub (404): قد يكون المستودع خاصاً (Private) أو لا يوجد إصدار منشور للعامة بعد.',
+      );
+    },
+  });
+
+  const silentStatus = await controller.checkForUpdates({ silent: true });
+  assert.equal(silentStatus, 'idle');
+  assert.equal(controller.getState().errorMessageAr, null);
+
+  const manualStatus = await controller.checkForUpdates({ silent: false });
+  assert.equal(manualStatus, 'error');
+  assert.ok(controller.getState().errorMessageAr?.includes('404'));
+});
+
 test('createAppUpdaterController checks GitHub Releases in web mode and opens prompt in any state', async () => {
   const controller = createAppUpdaterController({
     bridge: null,

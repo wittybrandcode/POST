@@ -1,4 +1,4 @@
-const CACHE_NAME = 'post-editorial-shell-v1.0.2';
+const CACHE_NAME = 'post-editorial-shell-v1.0.3';
 const APP_SHELL_ASSETS = [
   '/',
   '/manifest.webmanifest',
@@ -57,17 +57,32 @@ self.addEventListener('fetch', (event) => {
   }
 
   event.respondWith(
-    caches.match(request).then((cached) => {
+    caches.match(request).then(async (cached) => {
+      const cachedIsHtml =
+        cached?.headers?.get('content-type')?.toLowerCase().includes('text/html') ??
+        false;
+      const validCached = cached && !cachedIsHtml ? cached : undefined;
+      if (cached && cachedIsHtml) {
+        caches.open(CACHE_NAME).then((cache) => cache.delete(request)).catch(() => undefined);
+      }
+
       const networkFetch = fetch(request)
         .then((response) => {
-          if (response.ok && response.type === 'basic') {
+          const contentType =
+            response.headers.get('content-type')?.toLowerCase() ?? '';
+          if (
+            response.ok &&
+            response.type === 'basic' &&
+            !contentType.includes('text/html')
+          ) {
             const clone = response.clone();
             caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
           }
           return response;
         })
-        .catch(() => cached);
-      return cached || networkFetch;
+        .catch(() => validCached || Response.error());
+
+      return validCached || networkFetch;
     }),
   );
 });
