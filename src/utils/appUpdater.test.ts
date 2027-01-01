@@ -4,6 +4,7 @@ import {
   compareReleaseTag,
   compareSemver,
   computeDownloadPercent,
+  computeVerificationLevel,
   createAppUpdaterController,
   createRuntimeTauriUpdaterBridge,
   fetchLatestGitHubRelease,
@@ -471,3 +472,124 @@ test('cancelDownload restores available state, discards late progress, and block
   const firstRes = await firstRun;
   assert.equal(firstRes.cancelled, true);
 });
+
+test('computeVerificationLevel distinguishes signed+hashed, hashed-only, and unverified releases', () => {
+  const exe = {
+    name: 'POST_1.1.0_x64-setup.exe',
+    browser_download_url:
+      'https://github.com/wittybrandcode/POST/releases/download/v1.1.0/POST_1.1.0_x64-setup.exe',
+  };
+  const sums = {
+    name: 'SHA256SUMS.txt',
+    browser_download_url:
+      'https://github.com/wittybrandcode/POST/releases/download/v1.1.0/SHA256SUMS.txt',
+  };
+  const sig = {
+    name: 'POST_1.1.0_x64-setup.exe.sig',
+    browser_download_url:
+      'https://github.com/wittybrandcode/POST/releases/download/v1.1.0/POST_1.1.0_x64-setup.exe.sig',
+  };
+  const untrustedSig = {
+    name: 'POST_1.1.0_x64-setup.exe.sig',
+    browser_download_url: 'https://evil.example.com/fake.sig',
+  };
+
+  assert.equal(computeVerificationLevel([exe], exe), 'unverified');
+  assert.equal(computeVerificationLevel([exe, sums], exe), 'hashed_only');
+  assert.equal(computeVerificationLevel([exe, sums, untrustedSig], exe), 'hashed_only');
+  assert.equal(computeVerificationLevel([exe, sums, sig], exe), 'signed_and_hashed');
+});
+
+test('fetchLatestGitHubRelease picks highest prerelease on beta channel and sets verificationLevel', async () => {
+  const beta = await fetchLatestGitHubRelease(
+    '1.0.3',
+    async (url) => {
+      assert.ok(String(url).includes('/releases?per_page=15'));
+      return new Response(
+        JSON.stringify([
+          {
+            tag_name: 'v1.0.3',
+            prerelease: false,
+            draft: false,
+            assets: [],
+          },
+          {
+            tag_name: 'v1.1.0-beta.1',
+            prerelease: true,
+            draft: false,
+            body: 'مزايا النسخة التجريبية',
+            assets: [
+              {
+                name: 'POST_1.1.0-beta.1_x64-setup.exe',
+                size: 14_000_000,
+                browser_download_url:
+                  'https://github.com/wittybrandcode/POST/releases/download/v1.1.0-beta.1/POST_1.1.0-beta.1_x64-setup.exe',
+              },
+              {
+                name: 'SHA256SUMS.txt',
+                size: 128,
+                browser_download_url:
+                  'https://github.com/wittybrandcode/POST/releases/download/v1.1.0-beta.1/SHA256SUMS.txt',
+              },
+            ],
+          },
+        ]),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      );
+    },
+    'beta',
+  );
+
+  assert.ok(beta);
+  assert.equal(beta.version, '1.1.0-beta.1');
+  assert.equal(beta.isPrerelease, true);
+  assert.equal(beta.verificationLevel, 'hashed_only');
+});
+
+test('setChannel switches cleanly between stable and beta and clears stale skippedVersion', async () => {
+  const store = new Map<string, string>();
+  const prefsStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => {
+      store.set(k, v);
+    },
+  };
+  const bridge: TauriUpdaterBridge = {
+    async checkForUpdate(channel) {
+      return {
+        status: 'available',
+        currentVersion: '1.0.3',
+        canAutoInstall: true,
+        update: {
+          version: channel === 'beta' ? '1.1.0-beta.1' : '1.0.4',
+          currentVersion: '1.0.3',
+          date: '2027-01-01',
+          body: 'تحديث',
+          channel,
+          verificationLevel: 'signed_and_hashed',
+        },
+      };
+    },
+    async downloadAndInstall() {},
+  };
+
+  const ctrl = createAppUpdaterController({
+    bridge,
+    currentVersion: '1.0.3',
+    prefsStorage,
+  });
+
+  await ctrl.checkForUpdates();
+  ctrl.skipCurrentUpdate();
+  assert.equal(ctrl.getState().skippedVersion, '1.0.4');
+
+  ctrl.setChannel('beta');
+  assert.equal(ctrl.getState().channel, 'beta');
+  assert.equal(ctrl.getState().skippedVersion, null);
+  assert.equal(ctrl.getState().availableUpdate, null);
+
+  await ctrl.checkForUpdates();
+  assert.equal(ctrl.getState().availableUpdate?.version, '1.1.0-beta.1');
+  assert.equal(ctrl.getState().availableUpdate?.verificationLevel, 'signed_and_hashed');
+});
+

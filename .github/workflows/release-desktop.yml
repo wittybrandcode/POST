@@ -176,6 +176,26 @@ jobs:
             echo "commit_subject=${COMMIT_SUBJECT}"
           } >> "$GITHUB_OUTPUT"
 
+      - name: Extract release notes from CHANGELOG.md
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+        run: node scripts/extract-changelog-notes.mjs "${RELEASE_TAG}" --out release-notes.md
+
+      - name: Detect optional Tauri updater signing secrets
+        id: signing
+        shell: bash
+        env:
+          SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -n "${SIGNING_KEY}" ]; then
+            echo "has_signing_key=true" >> "$GITHUB_OUTPUT"
+            echo "::notice::Tauri updater signing secret detected — signed artifacts (.sig & latest.json) will be generated."
+          else
+            echo "has_signing_key=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::TAURI_SIGNING_PRIVATE_KEY is not configured yet — building installer with SHA256SUMS.txt only."
+          fi
+
       - name: Build frontend, server & stage sidecar binary before Rust tests
         shell: bash
         env:
@@ -183,12 +203,59 @@ jobs:
           VITE_APP_BUILD_NUMBER: ${{ github.run_number }}
         run: npm run build && npm run build:server && node scripts/stage-desktop-sidecar.mjs
 
+      - name: Smoke-test staged Windows sidecar health endpoint
+        shell: pwsh
+        run: |
+          $sidecar = Join-Path $PWD "src-tauri\binaries\post-server-x86_64-pc-windows-msvc.exe"
+          if (-not (Test-Path -LiteralPath $sidecar)) {
+            throw "Staged sidecar missing: $sidecar"
+          }
+          $port = 38471
+          $psi = New-Object System.Diagnostics.ProcessStartInfo
+          $psi.FileName = $sidecar
+          $psi.UseShellExecute = $false
+          $psi.CreateNoWindow = $true
+          $psi.EnvironmentVariables["NODE_ENV"] = "production"
+          $psi.EnvironmentVariables["HOST"] = "127.0.0.1"
+          $psi.EnvironmentVariables["PORT"] = "$port"
+          $psi.EnvironmentVariables["POST_DESKTOP_MODE"] = "true"
+          $psi.EnvironmentVariables["POST_RESOURCES_DIR"] = "$PWD"
+          $proc = [System.Diagnostics.Process]::Start($psi)
+          try {
+            $healthy = $false
+            for ($i = 0; $i -lt 30; $i++) {
+              Start-Sleep -Milliseconds 500
+              if ($proc.HasExited) {
+                throw "Sidecar exited prematurely with code $($proc.ExitCode)"
+              }
+              try {
+                $resp = Invoke-RestMethod -Uri "http://127.0.0.1:$port/api/health" -TimeoutSec 2
+                if ($resp.ok -eq $true -and $resp.rulesCount -ge 50) {
+                  Write-Host "Sidecar smoke test OK: version=$($resp.version) rulesCount=$($resp.rulesCount)"
+                  $healthy = $true
+                  break
+                }
+              } catch {
+                # Retry until timeout
+              }
+            }
+            if (-not $healthy) {
+              throw "Sidecar health check did not pass within 15 seconds."
+            }
+          } finally {
+            if ($proc -and -not $proc.HasExited) {
+              $proc.Kill($true)
+              $proc.WaitForExit(3000) | Out-Null
+            }
+          }
+
       - name: Run Rust updater & security unit tests
         env:
           TAURI_ENV_TARGET_TRIPLE: x86_64-pc-windows-msvc
         run: cargo test --manifest-path src-tauri/Cargo.toml
 
-      - name: Build & publish Windows NSIS installer via tauri-action
+      - name: Build & publish Windows NSIS installer via tauri-action (unsigned fallback)
+        if: steps.signing.outputs.has_signing_key != 'true'
         uses: tauri-apps/tauri-action@v0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -198,14 +265,52 @@ jobs:
           tagName: ${{ steps.meta.outputs.release_tag }}
           releaseName: ${{ steps.meta.outputs.release_name }}
           includeUpdaterJson: false
-          releaseBody: |
-            - اختبار التحديث المباشر إلى v1.0.3: عرض وقت آخر فحص داخل نافذة التحديثات، وتنبيه واضح عند إرجاع GitHub خطأ 404 (مستودع خاص أو غير منشور).
-            - محرك صوت عربي مدمج يعمل تلقائياً عند غياب أصوات عربية محلية على Windows، مع حماية بدء التشغيل ومنع الشاشة البيضاء.
-            - Direct update test release v1.0.3: shows last check timestamp and honest guidance when GitHub Releases returns HTTP 404.
-            - Includes built-in Arabic article TTS engine, CSP media-src support, and white-screen startup safeguards.
+          releaseBody: "Official POST release ${{ steps.meta.outputs.release_tag }} — see notes below."
           releaseDraft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
           prerelease: ${{ (github.event_name == 'workflow_dispatch' && inputs.prerelease) || contains(steps.meta.outputs.release_tag, '-') }}
           args: --bundles nsis --target x86_64-pc-windows-msvc
+
+      - name: Build & publish signed Windows NSIS installer via tauri-action
+        if: steps.signing.outputs.has_signing_key == 'true'
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_ENV_TARGET_TRIPLE: x86_64-pc-windows-msvc
+          VITE_APP_BUILD_NUMBER: ${{ github.run_number }}
+        with:
+          tagName: ${{ steps.meta.outputs.release_tag }}
+          releaseName: ${{ steps.meta.outputs.release_name }}
+          includeUpdaterJson: true
+          releaseBody: "Official signed POST release ${{ steps.meta.outputs.release_tag }} — see notes below."
+          releaseDraft: ${{ github.event_name == 'workflow_dispatch' && inputs.draft || false }}
+          prerelease: ${{ (github.event_name == 'workflow_dispatch' && inputs.prerelease) || contains(steps.meta.outputs.release_tag, '-') }}
+          args: --bundles nsis --target x86_64-pc-windows-msvc --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+      - name: Generate & upload SHA256SUMS.txt and CHANGELOG release notes
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ steps.meta.outputs.release_tag }}
+        run: |
+          $nsisDir = "src-tauri\target\x86_64-pc-windows-msvc\release\bundle\nsis"
+          $installers = Get-ChildItem -Path $nsisDir -Filter "*.exe" -File
+          if (-not $installers -or $installers.Count -eq 0) {
+            throw "No NSIS .exe installer found in $nsisDir"
+          }
+          $lines = @()
+          foreach ($file in $installers) {
+            $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "$hash  $($file.Name)"
+            Write-Host "SHA-256: $hash  $($file.Name)"
+          }
+          Set-Content -Path "SHA256SUMS.txt" -Value ($lines -join "`n") -Encoding utf8NoBOM
+          gh release upload "$env:RELEASE_TAG" "SHA256SUMS.txt" --clobber
+          if (Test-Path -LiteralPath "release-notes.md") {
+            gh release edit "$env:RELEASE_TAG" --notes-file "release-notes.md"
+          }
+
 
   enforce-single-release:
     name: Keep Only Current Stable Release

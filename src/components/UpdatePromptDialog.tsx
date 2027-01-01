@@ -2,7 +2,10 @@ import React from 'react';
 import {
   AlertTriangle,
   ArrowDownToLine,
+  Check,
   CheckCircle2,
+  ChevronDown,
+  Copy,
   ExternalLink,
   Loader2,
   RefreshCw,
@@ -11,17 +14,26 @@ import {
 } from 'lucide-react';
 import { APP_RELEASES_URL, APP_REPO_SLUG, APP_REPO_URL } from '../constants/version';
 import { useAppUpdater } from '../hooks/useAppUpdater';
-import { isDesktopRuntime } from '../utils/apiBase';
+import { isDesktopRuntime, resolveApiUrl } from '../utils/apiBase';
 import {
+  compareSemver,
   formatBytesCompact,
   isSafeReleaseUrl,
+  type UpdateChannel,
   type UpdateErrorKind,
+  type VerificationLevel,
 } from '../utils/appUpdater';
 import {
   formatReleaseDate,
   formatReleaseSize,
   parseDesktopUpdateNotes,
 } from '../utils/desktopUpdateNotes';
+import {
+  buildDiagnosticsSummary,
+  getChannelLabelAr,
+  getVerificationLevelLabelAr,
+  type DesktopHealthSnapshot,
+} from '../utils/updateDiagnostics';
 import { openExternalSafeUrl } from '../utils/desktopGoogleAuth';
 import { PostLogo } from './PostLogo';
 
@@ -62,6 +74,20 @@ function getErrorRecoveryHint(
     return 'أغلق أي برنامج يقفل ملف الأرشيف المحلي ثم اضغط «إعادة المحاولة».';
   }
   return null;
+}
+
+function readActiveStorageLabel(): string {
+  try {
+    const raw = window.localStorage.getItem('post_storage_target_v1');
+    if (raw) {
+      const parsed = JSON.parse(raw) as { kind?: string; fileName?: string };
+      if (parsed.fileName) return parsed.fileName;
+      if (parsed.kind === 'tauri_file' || parsed.kind === 'web_file') return 'ملف محلي (.post.json)';
+    }
+  } catch {
+    // Fallback to browser default label
+  }
+  return 'تخزين المتصفح المحلي (IndexedDB)';
 }
 
 function SafeExternalLinkButton({
@@ -122,8 +148,9 @@ export function UpdateNotificationBar() {
       <div className="flex items-center gap-2 min-w-0">
         <ArrowDownToLine className="w-3.5 h-3.5 text-[#F40009] shrink-0" />
         <span className="font-bold leading-snug">
-          يتوفر إصدار جديد من POST (
-          <span dir="ltr" className="font-mono">
+          يتوفر إصدار {state.availableUpdate.isPrerelease ? 'تجريبي ' : 'جديد '}
+          من POST (
+          <span dir="ltr" className="font-mono tabular-nums">
             v{state.availableUpdate.version}
           </span>
           ){state.canAutoInstall ? ' — جاهز للتحديث المباشر.' : ' — متاح الآن عبر GitHub Releases.'}
@@ -135,7 +162,7 @@ export function UpdateNotificationBar() {
           type="button"
           data-testid="update-bar-details-btn"
           onClick={openPrompt}
-          className="post-press h-6 px-2.5 text-[10.5px] font-bold bg-[#F40009] hover:bg-[#D60008] text-white border-0 rounded-none whitespace-nowrap"
+          className="post-press h-6 px-2.5 text-[10.5px] font-bold bg-[#F40009] hover:bg-[#D60008] text-white border-0 rounded-none whitespace-nowrap shrink-0"
         >
           عرض التفاصيل
         </button>
@@ -144,7 +171,7 @@ export function UpdateNotificationBar() {
           data-testid="update-bar-dismiss-btn"
           onClick={dismissBanner}
           aria-label="إخفاء تنبيه التحديث مؤقتاً"
-          className="post-press h-6 w-6 inline-flex items-center justify-center bg-transparent hover:bg-white/15 dark:hover:bg-[#18181B]/10 text-white dark:text-[#18181B] border-0 rounded-none"
+          className="post-press h-6 w-6 inline-flex items-center justify-center bg-transparent hover:bg-white/15 dark:hover:bg-[#18181B]/10 text-white dark:text-[#18181B] border-0 rounded-none shrink-0"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -154,9 +181,9 @@ export function UpdateNotificationBar() {
 }
 
 /**
- * Clean, high-signal update & version modal (`role="alertdialog"`).
- * Supports direct GitHub Releases self-update with live progress, cancel,
- * skip-version, startup check toggle, and graceful web fallback.
+ * Clean, high-signal update & diagnostics modal (`role="alertdialog"`).
+ * Supports channel switching (stable/beta), verification-trust disclosure,
+ * direct GitHub Releases self-update with live progress/cancel, and secret-free diagnostics.
  */
 export function UpdatePromptDialog() {
   const {
@@ -166,8 +193,14 @@ export function UpdatePromptDialog() {
     cancelDownload,
     skipCurrentUpdate,
     setAutoCheckOnStartup,
+    setChannel,
     closePrompt,
   } = useAppUpdater();
+
+  const [diagOpen, setDiagOpen] = React.useState(false);
+  const [diagLoading, setDiagLoading] = React.useState(false);
+  const [health, setHealth] = React.useState<DesktopHealthSnapshot | null>(null);
+  const [copiedDiag, setCopiedDiag] = React.useState(false);
 
   React.useEffect(() => {
     if (!state.promptOpen) return;
@@ -177,6 +210,28 @@ export function UpdatePromptDialog() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [closePrompt, state.promptOpen]);
+
+  React.useEffect(() => {
+    if (!state.promptOpen || !diagOpen) return;
+    let cancelled = false;
+    setDiagLoading(true);
+    fetch(resolveApiUrl('/api/health'), { method: 'GET' })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data: DesktopHealthSnapshot | null) => {
+        if (!cancelled) {
+          setHealth(data && typeof data === 'object' ? data : { ok: false });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) setHealth({ ok: false });
+      })
+      .finally(() => {
+        if (!cancelled) setDiagLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [state.promptOpen, diagOpen]);
 
   if (!state.isSupported || !state.promptOpen) {
     return null;
@@ -200,9 +255,16 @@ export function UpdatePromptDialog() {
   const lastCheckedLabel = formatCheckTimeAr(state.lastCheckedAt);
   const percent = state.progressPercent ?? 0;
   const currentLabel = formatVersionLabel(state.currentVersion, state.buildNumber);
+  const verificationLevel: VerificationLevel =
+    displayRelease?.verificationLevel ?? 'unverified';
+  const verificationLabel = getVerificationLevelLabelAr(verificationLevel);
+  const storageLabel = readActiveStorageLabel();
+
   const metaParts = [
     releaseDateLabel,
     releaseSizeLabel,
+    displayRelease?.isPrerelease ? 'نسخة تجريبية' : null,
+    displayRelease ? verificationLabel : null,
     !update && lastCheckedLabel ? `آخر فحص: ${lastCheckedLabel}` : null,
   ]
     .filter(Boolean)
@@ -217,6 +279,36 @@ export function UpdatePromptDialog() {
 
   const dialogTitle = update ? 'تحديث جديد متاح' : 'إصدار POST والتحديثات';
 
+  const handleSwitchChannel = (nextChannel: UpdateChannel) => {
+    if (isChecking || isBusyInstall || nextChannel === state.channel) return;
+    setChannel(nextChannel);
+    void checkForUpdates({ silent: false });
+  };
+
+  const handleCopyDiagnostics = async () => {
+    const summary = buildDiagnosticsSummary({
+      currentVersion: state.currentVersion,
+      buildNumber: state.buildNumber,
+      isDesktop: isDesktopRuntime(),
+      channel: state.channel,
+      autoCheckOnStartup: state.autoCheckOnStartup,
+      canAutoInstall: state.canAutoInstall,
+      verificationLevel,
+      lastCheckedAt: state.lastCheckedAt,
+      errorKind: state.errorKind,
+      errorMessageAr: state.errorMessageAr,
+      storageLabel,
+      health,
+    });
+    try {
+      await navigator.clipboard.writeText(summary);
+      setCopiedDiag(true);
+      window.setTimeout(() => setCopiedDiag(false), 2000);
+    } catch {
+      setCopiedDiag(false);
+    }
+  };
+
   return (
     <div
       className="post-backdrop-in fixed inset-0 z-[80] flex items-center justify-center bg-[#18181B]/75 dark:bg-black/80 p-3 sm:p-5"
@@ -229,7 +321,7 @@ export function UpdatePromptDialog() {
         aria-labelledby="update-prompt-title"
         data-testid="update-prompt-dialog"
         onClick={(e) => e.stopPropagation()}
-        className="post-modal-in w-full max-w-[460px] max-h-[90vh] flex flex-col bg-white dark:bg-[#202024] border border-[#E4E4E2] dark:border-[#2C2C33] shadow-2xl overflow-hidden"
+        className="post-modal-in w-full max-w-[490px] max-h-[90vh] flex flex-col bg-white dark:bg-[#202024] border border-[#E4E4E2] dark:border-[#2C2C33] shadow-2xl overflow-hidden"
       >
         {/* Header */}
         <div className="px-4 py-3 border-b border-[#E4E4E2] dark:border-[#2C2C33] flex items-center justify-between gap-3 shrink-0">
@@ -260,45 +352,90 @@ export function UpdatePromptDialog() {
 
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-3.5">
-          {/* Single compact version transition row */}
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <div className="text-[13px] font-extrabold text-[#18181B] dark:text-white tabular-nums">
-              {update ? (
-                <>
-                  <span dir="ltr" className="font-mono text-[#71717A] dark:text-[#A1A1AA]">
-                    {currentLabel}
+          {/* Version transition + unboxed metadata */}
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <div className="text-[13px] font-extrabold text-[#18181B] dark:text-white tabular-nums">
+                {update ? (
+                  <>
+                    <span dir="ltr" className="font-mono text-[#71717A] dark:text-[#A1A1AA]">
+                      {currentLabel}
+                    </span>
+                    <span className="mx-2 text-[#F40009]" aria-hidden="true">
+                      ←
+                    </span>
+                    <span dir="ltr" className="font-mono">
+                      v{update.version}
+                    </span>
+                  </>
+                ) : (
+                  <span className="text-[12px]">
+                    الإصدار الحالي:{' '}
+                    <span dir="ltr" className="font-mono">
+                      {currentLabel}
+                    </span>
                   </span>
-                  <span className="mx-2 text-[#F40009]" aria-hidden="true">
-                    ←
-                  </span>
-                  <span dir="ltr" className="font-mono">
-                    v{update.version}
-                  </span>
-                </>
-              ) : (
-                <span className="text-[12px]">
-                  الإصدار الحالي:{' '}
-                  <span dir="ltr" className="font-mono">
-                    {currentLabel}
-                  </span>
-                </span>
-              )}
-            </div>
+                )}
+              </div>
 
-            {metaParts ? (
-              <span className="text-[11px] font-medium text-[#71717A] dark:text-[#A1A1AA] tabular-nums">
-                {metaParts}
-              </span>
-            ) : (
               <SafeExternalLinkButton
                 href={APP_REPO_URL}
-                className="inline-flex items-center gap-1 text-[10.5px] font-mono font-semibold text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white transition-colors"
+                className="inline-flex items-center gap-1 text-[10.5px] font-mono font-semibold text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white transition-colors shrink-0"
               >
                 <span dir="ltr">{APP_REPO_SLUG}</span>
                 <ExternalLink className="w-2.5 h-2.5 shrink-0" />
               </SafeExternalLinkButton>
+            </div>
+
+            {metaParts && (
+              <div className="text-[11px] font-medium text-[#71717A] dark:text-[#A1A1AA] tabular-nums">
+                {metaParts}
+              </div>
             )}
           </div>
+
+          {/* Channel switcher (hidden while installing) */}
+          {!isBusyInstall && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E4E4E2] dark:border-[#2C2C33]">
+              <span className="text-[11px] font-semibold text-[#52525B] dark:text-[#A1A1AA]">
+                قناة التحديثات
+              </span>
+              <div
+                role="group"
+                aria-label="اختيار قناة التحديثات"
+                className="inline-flex items-center p-0.5 bg-[#F6F6F5] dark:bg-[#18181B] border border-[#E4E4E2] dark:border-[#2C2C33]"
+              >
+                <button
+                  type="button"
+                  data-testid="dialog-channel-stable"
+                  aria-pressed={state.channel === 'stable'}
+                  disabled={isChecking}
+                  onClick={() => handleSwitchChannel('stable')}
+                  className={`h-6 px-2.5 text-[10.5px] font-bold border-0 rounded-none whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#F40009] ${
+                    state.channel === 'stable'
+                      ? 'bg-[#18181B] dark:bg-white text-white dark:text-[#18181B]'
+                      : 'bg-transparent text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+                  }`}
+                >
+                  مستقرة
+                </button>
+                <button
+                  type="button"
+                  data-testid="dialog-channel-beta"
+                  aria-pressed={state.channel === 'beta'}
+                  disabled={isChecking}
+                  onClick={() => handleSwitchChannel('beta')}
+                  className={`h-6 px-2.5 text-[10.5px] font-bold border-0 rounded-none whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-[#F40009] ${
+                    state.channel === 'beta'
+                      ? 'bg-[#18181B] dark:bg-white text-white dark:text-[#18181B]'
+                      : 'bg-transparent text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white'
+                  }`}
+                >
+                  تجريبية Beta
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Checking state */}
           {isChecking && (
@@ -307,7 +444,9 @@ export function UpdatePromptDialog() {
               className="flex items-center gap-2 text-[11.5px] font-semibold text-[#52525B] dark:text-[#D4D4D8]"
             >
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F40009] shrink-0" />
-              <span>جارٍ التحقق من آخر إصدار متاح على GitHub Releases…</span>
+              <span>
+                جارٍ التحقق من آخر إصدار في قناة {getChannelLabelAr(state.channel)}…
+              </span>
             </div>
           )}
 
@@ -319,20 +458,37 @@ export function UpdatePromptDialog() {
             >
               <CheckCircle2 className="w-4 h-4 shrink-0" />
               <span>
-                أنت تستخدم أحدث إصدار متاح حالياً
-                {displayRelease ? (
+                {displayRelease &&
+                compareSemver(state.currentVersion, displayRelease.version) > 0 ? (
                   <>
-                    {' '}
-                    (<span dir="ltr" className="font-mono">v{displayRelease.version}</span>).
+                    نسختك الحالية أحدث من آخر إصدار منشور (
+                    <span dir="ltr" className="font-mono">
+                      v{displayRelease.version}
+                    </span>
+                    ).
                   </>
                 ) : (
-                  '.'
+                  <>
+                    أنت تستخدم أحدث إصدار متاح حالياً
+                    {displayRelease ? (
+                      <>
+                        {' '}
+                        (
+                        <span dir="ltr" className="font-mono">
+                          v{displayRelease.version}
+                        </span>
+                        ).
+                      </>
+                    ) : (
+                      '.'
+                    )}
+                  </>
                 )}
               </span>
             </div>
           )}
 
-          {/* Scannable Highlights (max 5 clean bullets) */}
+          {/* Scannable Highlights */}
           {displayRelease && (
             <div className="space-y-2 border-t border-[#E4E4E2] dark:border-[#2C2C33] pt-3">
               <div className="text-[11.5px] font-extrabold text-[#18181B] dark:text-white">
@@ -416,6 +572,79 @@ export function UpdatePromptDialog() {
             </div>
           )}
 
+          {/* Expandable secret-free diagnostics */}
+          <div className="pt-2 border-t border-[#E4E4E2] dark:border-[#2C2C33] space-y-2">
+            <button
+              type="button"
+              data-testid="update-diagnostics-toggle"
+              aria-expanded={diagOpen}
+              onClick={() => setDiagOpen((prev) => !prev)}
+              className="w-full flex items-center justify-between text-[11px] font-bold text-[#52525B] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white bg-transparent border-0 p-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-[#F40009]"
+            >
+              <span>التشخيص السريع للنسخة والخادم</span>
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform duration-150 ${diagOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+
+            {diagOpen && (
+              <div
+                data-testid="update-diagnostics-panel"
+                className="space-y-2 pt-1 text-[11px]"
+              >
+                <div className="divide-y divide-[#E4E4E2] dark:divide-[#2C2C33] border-y border-[#E4E4E2] dark:border-[#2C2C33]">
+                  <div className="py-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[#71717A] dark:text-[#A1A1AA]">بيئة التشغيل</span>
+                    <span className="font-semibold text-[#18181B] dark:text-white">
+                      {isDesktopRuntime() ? 'سطح المكتب (Windows)' : 'متصفح الويب'}
+                    </span>
+                  </div>
+                  <div className="py-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[#71717A] dark:text-[#A1A1AA]">التحقق الأمني</span>
+                    <span className="font-semibold text-[#18181B] dark:text-white">
+                      {verificationLabel}
+                    </span>
+                  </div>
+                  <div className="py-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[#71717A] dark:text-[#A1A1AA]">الخادم المحلي</span>
+                    <span className="font-semibold text-[#18181B] dark:text-white tabular-nums">
+                      {diagLoading
+                        ? 'جارٍ الفحص…'
+                        : health?.ok
+                          ? `متاح · ${health.rulesCount ?? 0} وثيقة دستورية`
+                          : 'غير مستجيب'}
+                    </span>
+                  </div>
+                  <div className="py-1.5 flex items-center justify-between gap-2">
+                    <span className="text-[#71717A] dark:text-[#A1A1AA]">التخزين النشط</span>
+                    <span className="font-semibold text-[#18181B] dark:text-white truncate max-w-[240px]">
+                      {storageLabel}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[10px] text-[#71717A] dark:text-[#A1A1AA]">
+                    تقرير خالٍ تماماً من أي مفاتيح API أو توكنات.
+                  </span>
+                  <button
+                    type="button"
+                    data-testid="copy-diagnostics-btn"
+                    onClick={() => void handleCopyDiagnostics()}
+                    className="post-press h-6 px-2 inline-flex items-center gap-1 text-[10.5px] font-bold bg-[#EBEBEA] dark:bg-[#313138] hover:bg-[#DCDCD9] dark:hover:bg-[#3F3F46] text-[#18181B] dark:text-white border-0 rounded-none whitespace-nowrap shrink-0 cursor-pointer"
+                  >
+                    {copiedDiag ? (
+                      <Check className="w-3 h-3 text-[#047857] dark:text-[#34D399]" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                    <span>{copiedDiag ? 'تم النسخ' : 'نسخ التقرير'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+
           {/* Quiet reassurance & startup check toggle */}
           <div className="pt-2 border-t border-[#E4E4E2] dark:border-[#2C2C33] space-y-2">
             {update && (
@@ -444,7 +673,7 @@ export function UpdatePromptDialog() {
               type="button"
               data-testid="update-skip-version-btn"
               onClick={skipCurrentUpdate}
-              className="text-[10.5px] font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white bg-transparent border-0 p-0 cursor-pointer underline underline-offset-2"
+              className="text-[10.5px] font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white bg-transparent border-0 p-0 cursor-pointer underline underline-offset-2 whitespace-nowrap shrink-0"
             >
               تخطّي هذا الإصدار
             </button>
@@ -452,7 +681,7 @@ export function UpdatePromptDialog() {
             <SafeExternalLinkButton
               href={APP_RELEASES_URL}
               testId="update-open-releases-link"
-              className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white underline underline-offset-2"
+              className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#71717A] dark:text-[#A1A1AA] hover:text-[#18181B] dark:hover:text-white underline underline-offset-2 whitespace-nowrap shrink-0"
             >
               <span>الإصدارات الرسمية</span>
               <ExternalLink className="w-3 h-3 shrink-0" />
@@ -466,7 +695,7 @@ export function UpdatePromptDialog() {
                 data-testid="update-recheck-btn"
                 disabled={isChecking || isBusyInstall}
                 onClick={() => void checkForUpdates({ silent: false })}
-                className="post-press h-8 px-3 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#18181B] dark:bg-white text-white dark:text-[#18181B] hover:bg-[#3F3F46] dark:hover:bg-[#E4E4E7] border-0 rounded-none disabled:opacity-50"
+                className="post-press h-8 px-3 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#18181B] dark:bg-white text-white dark:text-[#18181B] hover:bg-[#3F3F46] dark:hover:bg-[#E4E4E7] border-0 rounded-none disabled:opacity-50 whitespace-nowrap shrink-0"
               >
                 {isChecking ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -482,7 +711,7 @@ export function UpdatePromptDialog() {
                 type="button"
                 data-testid="update-cancel-download-btn"
                 onClick={() => void cancelDownload()}
-                className="post-press h-8 px-3 text-[11px] font-bold bg-[#EBEBEA] dark:bg-[#313138] hover:bg-[#DCDCD9] dark:hover:bg-[#3F3F46] text-[#18181B] dark:text-white border-0 rounded-none"
+                className="post-press h-8 px-3 text-[11px] font-bold bg-[#EBEBEA] dark:bg-[#313138] hover:bg-[#DCDCD9] dark:hover:bg-[#3F3F46] text-[#18181B] dark:text-white border-0 rounded-none whitespace-nowrap shrink-0"
               >
                 إلغاء التنزيل
               </button>
@@ -492,7 +721,7 @@ export function UpdatePromptDialog() {
                 data-testid="update-later-btn"
                 disabled={isInstallingFinal}
                 onClick={closePrompt}
-                className="post-press h-8 px-3 text-[11px] font-bold bg-[#EBEBEA] dark:bg-[#313138] hover:bg-[#DCDCD9] dark:hover:bg-[#3F3F46] text-[#18181B] dark:text-white border-0 rounded-none disabled:opacity-45"
+                className="post-press h-8 px-3 text-[11px] font-bold bg-[#EBEBEA] dark:bg-[#313138] hover:bg-[#DCDCD9] dark:hover:bg-[#3F3F46] text-[#18181B] dark:text-white border-0 rounded-none disabled:opacity-45 whitespace-nowrap shrink-0"
               >
                 {update ? 'لاحقاً' : 'إغلاق'}
               </button>
@@ -504,7 +733,7 @@ export function UpdatePromptDialog() {
                 data-testid="update-install-now-btn"
                 disabled={isBusyInstall}
                 onClick={() => void installUpdate()}
-                className="post-press h-8 px-3.5 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#F40009] hover:bg-[#D60008] text-white border-0 rounded-none disabled:opacity-55"
+                className="post-press h-8 px-3.5 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#F40009] hover:bg-[#D60008] text-white border-0 rounded-none disabled:opacity-55 whitespace-nowrap shrink-0"
               >
                 {isBusyInstall ? (
                   <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -521,7 +750,7 @@ export function UpdatePromptDialog() {
               <SafeExternalLinkButton
                 href={downloadUrl}
                 testId="update-download-github-btn"
-                className="post-press h-8 px-3.5 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#F40009] hover:bg-[#D60008] text-white border-0 rounded-none"
+                className="post-press h-8 px-3.5 inline-flex items-center gap-1.5 text-[11px] font-bold bg-[#F40009] hover:bg-[#D60008] text-white border-0 rounded-none whitespace-nowrap shrink-0"
               >
                 <ArrowDownToLine className="w-3.5 h-3.5 shrink-0" />
                 <span>تنزيل من GitHub</span>

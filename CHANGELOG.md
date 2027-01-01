@@ -12,6 +12,20 @@
 
 ---
 
+## [1.1.0-beta.1] — 2027-01-01 (`POST V1.1.0-beta.1` — قناة التحديث التجريبية والتحقق الأمني)
+
+### Added & Improved
+- **مبدّل قناتي التحديث (`مستقرة` / `تجريبية Beta`):** يتيح الاشتراك الطوعي في النسخ التجريبية ثم الانتقال السلس للإصدار المستقر `v1.1.0` مع تصفير التخطي السابق تلقائياً عند التبديل.
+- **إفصاح واضح عن مستوى التحقق الأمني:** يعرض حالة كل تحديث بشفافية (`توقيع رقمي + بصمة SHA-256` أو `بصمة SHA-256 فقط` أو `فحص أساسي`) عبر كل من الواجهة ومحرك Rust.
+- **لوحة التشخيص السريع الخالية من الأسرار:** فحص مباشر لجاهزية الخادم المحلي وعدد وثائق الدستور والتخزين النشط وقناة التحديث، مع زر نسخ تقرير جاهز للدعم خالٍ تماماً من مفاتيح API أو التوكنات.
+- **أتمتة النشر وفحص الإقلاع على Windows:** استخراج ملاحظات الإصدار تلقائياً من `CHANGELOG.md`، وتشغيل اختبار إقلاع فعلي للخادم المدمج قبل النشر، وتوليد ورفع `SHA256SUMS.txt` وملفات التوقيع عند توفر أسرار التوقيع.
+- Opt-in Stable/Beta update channel switcher inside update settings and dialog, clearing stale skipped versions automatically.
+- Transparent verification trust disclosure (`signed_and_hashed`, `hashed_only`, `unverified`) across TypeScript and Rust updater layers.
+- Expandable secret-free diagnostics panel with live local server health and one-click clipboard copy.
+- Automated `CHANGELOG.md` release notes extraction, Windows sidecar smoke test, conditional Ed25519 signing, and `SHA256SUMS.txt` generation in GitHub Actions.
+
+---
+
 ## [1.0.3] — 2027-01-01 (`POST V1.0.3` — اختبار نظام التحديث وتشخيص 404)
 
 ### Improved

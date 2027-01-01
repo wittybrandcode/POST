@@ -68,6 +68,8 @@ struct UpdateInfoDto {
     date: Option<String>,
     body: Option<String>,
     channel: String,
+    verification_level: String,
+    is_prerelease: bool,
     release_url: Option<String>,
     download_url: Option<String>,
     asset_name: Option<String>,
@@ -418,6 +420,44 @@ fn select_checksum_asset<'a>(
         .iter()
         .find(|a| a.name.to_ascii_lowercase().ends_with(".sha256"))
         .copied()
+}
+
+fn resolve_verification_level(
+    assets: &[GithubAsset],
+    installer: Option<&GithubAsset>,
+) -> &'static str {
+    let valid: Vec<&GithubAsset> = assets
+        .iter()
+        .filter(|a| is_allowed_github_url(&a.browser_download_url))
+        .collect();
+    let installer_name = installer
+        .map(|a| a.name.to_ascii_lowercase())
+        .unwrap_or_default();
+
+    let has_sig = valid.iter().any(|a| {
+        let lower = a.name.to_ascii_lowercase();
+        lower == "latest.json"
+            || (!installer_name.is_empty() && lower == format!("{installer_name}.sig"))
+            || lower.ends_with(".sig")
+    });
+
+    let has_digest = installer
+        .and_then(|a| a.digest.as_deref())
+        .and_then(parse_sha256_digest)
+        .is_some();
+
+    let has_checksum_file = installer
+        .map(|a| select_checksum_asset(assets, &a.name).is_some())
+        .unwrap_or(false);
+
+    let has_hash = has_digest || has_checksum_file;
+    if has_sig && has_hash {
+        "signed_and_hashed"
+    } else if has_hash {
+        "hashed_only"
+    } else {
+        "unverified"
+    }
 }
 
 fn build_github_client(user_agent: &str) -> Result<Client, String> {
@@ -856,6 +896,8 @@ async fn post_check_update(
     let assets = release.assets.unwrap_or_default();
     let installer = select_installer_asset(&assets);
     let can_auto_install = installer.is_some();
+    let verification_level = resolve_verification_level(&assets, installer).to_string();
+    let is_prerelease = release.prerelease.unwrap_or(false) || clean_remote.contains('-');
 
     let safe_release_url = release
         .html_url
@@ -873,6 +915,8 @@ async fn post_check_update(
             date: release.published_at,
             body: release.body,
             channel: active_channel.to_string(),
+            verification_level,
+            is_prerelease,
             release_url: safe_release_url,
             download_url: installer.map(|a| a.browser_download_url.clone()),
             asset_name: installer.map(|a| a.name.clone()),
@@ -1370,6 +1414,44 @@ mod tests {
         assert_eq!(
             parse_sha256sums(valid_hash, "POST_1.0.1_x64-setup.exe"),
             Some(valid_hash.to_string())
+        );
+    }
+
+    #[test]
+    fn verification_level_classifies_signed_hashed_and_unverified_assets() {
+        let exe = GithubAsset {
+            name: "POST_1.1.0_x64-setup.exe".to_string(),
+            size: Some(12_000_000),
+            browser_download_url:
+                "https://github.com/wittybrandcode/POST/releases/download/v1.1.0/POST_1.1.0_x64-setup.exe".to_string(),
+            digest: None,
+        };
+        let sums = GithubAsset {
+            name: "SHA256SUMS.txt".to_string(),
+            size: Some(128),
+            browser_download_url:
+                "https://github.com/wittybrandcode/POST/releases/download/v1.1.0/SHA256SUMS.txt".to_string(),
+            digest: None,
+        };
+        let sig = GithubAsset {
+            name: "POST_1.1.0_x64-setup.exe.sig".to_string(),
+            size: Some(256),
+            browser_download_url:
+                "https://github.com/wittybrandcode/POST/releases/download/v1.1.0/POST_1.1.0_x64-setup.exe.sig".to_string(),
+            digest: None,
+        };
+
+        assert_eq!(
+            resolve_verification_level(&[exe.clone()], Some(&exe)),
+            "unverified"
+        );
+        assert_eq!(
+            resolve_verification_level(&[exe.clone(), sums.clone()], Some(&exe)),
+            "hashed_only"
+        );
+        assert_eq!(
+            resolve_verification_level(&[exe.clone(), sums, sig], Some(&exe)),
+            "signed_and_hashed"
         );
     }
 

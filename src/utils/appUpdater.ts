@@ -24,6 +24,8 @@ export type UpdateStatus =
 
 export type UpdateSource = 'direct_github' | 'signed_tauri' | 'github_release';
 
+export type VerificationLevel = 'signed_and_hashed' | 'hashed_only' | 'unverified';
+
 export interface UpdateInfo {
   version: string;
   currentVersion: string;
@@ -31,6 +33,8 @@ export interface UpdateInfo {
   body: string | null;
   channel?: UpdateChannel;
   source?: UpdateSource;
+  verificationLevel?: VerificationLevel;
+  isPrerelease?: boolean;
   releaseUrl?: string | null;
   downloadUrl?: string | null;
   assetName?: string | null;
@@ -286,6 +290,7 @@ interface GitHubReleaseAssetDto {
   name?: unknown;
   size?: unknown;
   browser_download_url?: unknown;
+  digest?: unknown;
 }
 
 interface GitHubReleaseDto {
@@ -317,6 +322,56 @@ function pickBestExeAsset(assets: GitHubReleaseAssetDto[]): GitHubReleaseAssetDt
     valid[0] ??
     null
   );
+}
+
+/**
+ * Classifies how strongly a GitHub Release's Windows installer asset can be verified
+ * from published metadata assets (`latest.json`, `.sig`, `SHA256SUMS.txt`, or `digest`).
+ */
+export function computeVerificationLevel(
+  assets: Array<{ name?: unknown; browser_download_url?: unknown; digest?: unknown }>,
+  installer: { name?: unknown; digest?: unknown } | null,
+): VerificationLevel {
+  const safeAssets = assets.filter(
+    (a) =>
+      typeof a?.name === 'string' &&
+      typeof a.browser_download_url === 'string' &&
+      isSafeReleaseUrl(a.browser_download_url),
+  );
+  const installerName =
+    installer && typeof installer.name === 'string'
+      ? installer.name.toLowerCase()
+      : '';
+
+  const hasSig = safeAssets.some((a) => {
+    const lower = (a.name as string).toLowerCase();
+    return (
+      lower === 'latest.json' ||
+      (installerName && lower === `${installerName}.sig`) ||
+      lower.endsWith('.sig')
+    );
+  });
+
+  const hasDigest =
+    installer !== null &&
+    typeof installer.digest === 'string' &&
+    /^sha256:[0-9a-f]{64}$/i.test(installer.digest.trim());
+
+  const hasChecksumFile = safeAssets.some((a) => {
+    const lower = (a.name as string).toLowerCase();
+    return (
+      lower === 'sha256sums.txt' ||
+      lower === 'checksums.txt' ||
+      lower === 'sha256sums' ||
+      (installerName && lower === `${installerName}.sha256`) ||
+      lower.endsWith('.sha256')
+    );
+  });
+
+  const hasHash = hasDigest || hasChecksumFile;
+  if (hasSig && hasHash) return 'signed_and_hashed';
+  if (hasHash) return 'hashed_only';
+  return 'unverified';
 }
 
 /**
@@ -377,6 +432,8 @@ export async function fetchLatestGitHubRelease(
     ? (data.assets as GitHubReleaseAssetDto[])
     : [];
   const exeAsset = pickBestExeAsset(assets);
+  const verificationLevel = computeVerificationLevel(assets, exeAsset);
+  const isPrerelease = data.prerelease === true || version.includes('-');
 
   return {
     version,
@@ -385,6 +442,8 @@ export async function fetchLatestGitHubRelease(
     body: typeof data.body === 'string' ? sanitizeReleaseNotes(data.body) : null,
     channel,
     source: 'github_release',
+    verificationLevel,
+    isPrerelease,
     releaseUrl,
     downloadUrl:
       exeAsset && typeof exeAsset.browser_download_url === 'string'
@@ -567,6 +626,11 @@ export function createRuntimeTauriUpdaterBridge(
             body: dto.update.body ? sanitizeReleaseNotes(dto.update.body) : null,
             channel: dto.update.channel === 'beta' ? 'beta' : channel,
             source: 'direct_github',
+            verificationLevel: dto.update.verificationLevel ?? 'unverified',
+            isPrerelease:
+              typeof dto.update.isPrerelease === 'boolean'
+                ? dto.update.isPrerelease
+                : dto.update.version.includes('-'),
             releaseUrl: dto.update.releaseUrl ?? null,
             downloadUrl: dto.update.downloadUrl ?? null,
             assetName: dto.update.assetName ?? null,
@@ -1082,8 +1146,18 @@ export function createAppUpdaterController(
   };
 
   const setChannel = (channel: UpdateChannel) => {
-    persistPrefs({ channel });
-    emit({ channel });
+    if (channel === state.channel) return;
+    persistPrefs({ channel, skippedVersion: null });
+    emit({
+      channel,
+      skippedVersion: null,
+      bannerDismissedVersion: null,
+      availableUpdate: null,
+      latestRelease: null,
+      status: 'idle',
+      errorMessageAr: null,
+      errorKind: null,
+    });
   };
 
   return {
